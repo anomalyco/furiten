@@ -46,30 +46,32 @@ notarizes and staples the app, then the DMG made from it (`APPLE_NOTARY_PROFILE`
 
 ## Updates
 
-The release app updates itself from Anomaly's release service (`src/updater/`, the same update system Hex uses — no
-Sparkle): one worker polls the `stable` channel's manifest ten seconds after launch, then hourly and on App › Check
-for Updates… (`https://anoma.ly/release/furiten/desktop/stable.json`), decides with the service's shared client
-rules, and stages the new release: the download is checked against the manifest's size and SHA-256, the unpacked app
-against `assets/update-requirement.txt` (Furiten's Developer ID, notarized), and the two bundles swap atomically on
-Restart to Update or at quit. `ui/update.rs` is the panel; `updater/protocol.rs` reproduces the service's shared test
-vectors (`tests/fixtures/release-protocol/`). The dev app and unpackaged runs never update.
+Builds from the Release workflow update themselves from Anomaly's release service (`src/updater/`, the same update
+system Hex uses, no Sparkle). Furiten follows the `stable` channel and Furiten Dev the `dev` channel
+(`https://anoma.ly/release/furiten/desktop/<channel>.json`): one worker polls ten seconds after launch, then hourly
+(every ten minutes on `dev`) and on App › Check for Updates…, decides with the service's shared client rules, and
+stages the new release: the download is checked against the manifest's size and SHA-256, the unpacked app against
+its bundle identifier and `assets/update-requirement.txt` (Anomaly's Developer ID, notarized), and the two bundles
+swap atomically on Restart to Update or at quit. `ui/update.rs` is the panel; `updater/protocol.rs` reproduces the
+service's shared test vectors (`tests/fixtures/release-protocol/`). The channel is compiled in by the workflow
+(`FURITEN_RELEASE_CHANNEL`), so local and unpackaged builds never update.
 
-`release-macos` (run from the Actions tab with a patch, minor or major bump) makes everything: the notarized DMG and
-the updater zip. It builds Furiten at the next version past the newest `v*` tag, checks the built app against
-`assets/update-requirement.txt` (the updater accepts nothing less, so neither does the build), publishes both to the
-release service as the `desktop` artifact's `stable` channel, downloads the published zip back and verifies it the
-way the updater will, then tags the commit `v<version>`. The service authorizes the run by its GitHub OIDC token
-against `registry/furiten.json` in `anomalyco/release` (this repository, this workflow file, `dev`, environment
-`release`), so the job runs in that environment and holds no release credentials. Installs follow the channel's
-current release, and the download links never change:
+`.github/workflows/release.yml` makes every release (see Releases in the root `AGENTS.md`):
+
+- Every push to `dev` that touches the app publishes Furiten Dev as `0.0.0-dev-<run>` on the `dev` channel.
+- A dispatch with channel `stable` and a bump (`patch`, `minor`, `major`) past the newest `v*` tag publishes Furiten.
+  Write `changelog/<version>.md` first. It then tags `v<version>`, creates the GitHub release and updates the
+  Homebrew cask `anomalyco/tap/furiten`.
+- A dispatch with channel `check` builds, signs, notarizes and verifies without publishing.
+
+The build job has no credentials; signing (Anomaly's Developer ID) and publishing run in the `release` environment,
+with Apple credentials from AWS Secrets Manager. The download links never change:
 
 - `https://anoma.ly/release/furiten/desktop/stable/macos-arm64-dmg`: the DMG (302 to the current file)
 - `https://anoma.ly/release/furiten/desktop/stable/macos-arm64`: the updater zip
+- `https://anoma.ly/release/furiten/desktop/dev/macos-arm64-dmg`: Furiten Dev
 
-A local release-shaped build is `APPLE_SIGNING_IDENTITY=… apps/desktop/scripts/bundle.sh --notarize`.
-
-In CI, with the repository's `APPLE_*` secrets, `build-macos` builds the notarized Furiten Dev DMG as an artifact on
-every push to `dev` that touches the app.
+`apps/desktop/scripts/bundle.sh` alone builds an ad hoc signed app that never updates, for local use.
 
 ## Decks
 

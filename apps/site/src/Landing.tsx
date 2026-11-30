@@ -3,7 +3,7 @@ import { CardSides } from "../../web/src/Card.tsx";
 import { CARDS } from "./cards.ts";
 import { advance, dueIn, dueLabel, OPEN, showing, type Rotation } from "./schedule.ts";
 
-const REPO = "https://github.com/Brendonovich/furiten";
+const REPO = "https://github.com/anomalyco/furiten";
 /** The current Mac DMG, from Anomaly's release service (apps/desktop/README.md). */
 const DOWNLOAD_MAC = "https://anoma.ly/release/furiten/desktop/stable/macos-arm64-dmg";
 /** How often the rotation moves on. */
