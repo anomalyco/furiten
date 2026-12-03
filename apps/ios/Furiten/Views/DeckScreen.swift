@@ -81,7 +81,8 @@ struct DeckScreen: View {
                 }
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
-                    Button { editing = .new(deck: deck.id) } label: { Label("New card", image: "plus") }
+                    Button { editing = .new(deck: deck.id) } label: { Image.icon("plus", size: Image.barIconSize) }
+                        .accessibilityLabel("New card")
                 }
             }
             .task(id: draft) {

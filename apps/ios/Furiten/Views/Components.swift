@@ -159,6 +159,10 @@ struct FlowLayout: Layout {
 }
 
 extension Image {
+    /// The size the bottom bars draw the shared icons at: the drawings leave a margin inside their 20-point box, so
+    /// at 28 their ink is 21.8 points, matching the system's symbols (21 to 23) in the bar's glass buttons.
+    static let barIconSize: CGFloat = 28
+
     /// A shared line icon from `assets/icons` (the one set the web app and desktop draw too), template-rendered so it
     /// takes the current foreground style like an SF Symbol, at `size` points (20, the web app's design size, by
     /// default). Use this where the icon sits beside small text; beside system-sized text a plain `Image("deck")`
