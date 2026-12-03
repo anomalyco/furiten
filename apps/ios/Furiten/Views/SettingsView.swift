@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
+    @AppStorage(Mode.key) private var mode = Mode.system
     @State private var path = NavigationPath()
 
     /// The hour the review day rolls over at: what the library says, 4am until it loads, sent back when it changes.
@@ -68,6 +69,8 @@ struct SettingsView: View {
                 ToolbarItem(placement: .topBarLeading) { Button(role: .close) { dismiss() } }
             }
         }
+        // The sheet keeps its own scheme, so a mode picked inside it lands here as well as in the app behind.
+        .preferredColorScheme(mode.scheme)
         #if DEBUG
         // `-screen sync` or `-screen appearance` opens that screen in the stack, for screenshots of it as pushed
         // from its row.
