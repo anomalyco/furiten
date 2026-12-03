@@ -21,7 +21,7 @@ pub mod server;
 use std::fmt;
 use std::path::PathBuf;
 
-pub use model::{Card, CardView, Change, Deck, DeckSummary, Review, Schedule, State};
+pub use model::{Card, CardHistory, CardView, Change, Deck, DeckSummary, Review, ReviewView, Schedule, State};
 pub use store::Store;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -70,6 +70,15 @@ struct Shell: View {
         }
         // The library moved to another deck (one just made, or after the open one was deleted): follow it.
         .onChange(of: library.deckId) { _, id in
+            #if DEBUG
+            // `-screen history` opens on a deck's page, whose first card's history it opens; a library new to this
+            // phone has no deck to open until the first one loads.
+            if Scripted.screen == "history", selection == nil || selection == .review, let id {
+                selection = .deck(id)
+                library.selectDeck(id)
+                return
+            }
+            #endif
             if case .deck = selection { selection = id.map(SidebarItem.deck) ?? .review }
         }
     }

@@ -35,6 +35,24 @@ export type CardView = {
   schedule: Schedule;
 };
 
+/** One review as the card's history shows it (GET /v1/cards/:id/reviews), with the schedule it produced. */
+export type ReviewView = {
+  id: string;
+  card_id: string;
+  rating: 1 | 2 | 3 | 4;
+  reviewed_at: number;
+  duration_ms: number | null;
+  /** The answer: every grade but forgot counts as one. */
+  remembered: boolean;
+  /** Whole days from the review to that `due`: 0 when the card came back at once. */
+  interval_days: number;
+  /** The card's schedule right after the review, so the newest review's is `card.schedule`. */
+  schedule: Schedule;
+};
+
+/** A card with its current schedule and every review that made it, newest first. */
+export type CardHistory = { card: CardView; reviews: ReviewView[] };
+
 export type Remaining = { due: number; new: number };
 export type NextReview = { card: CardView | null; remaining: Remaining };
 export type TagSummary = { tag: string; cards: number; last_used: number };

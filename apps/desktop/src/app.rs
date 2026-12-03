@@ -1,6 +1,7 @@
 //! The app's state and the actions that change it. Every action is a thin call into `Core` followed by a refetch;
 //! nothing here decides what's due or when a card comes back.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,8 +14,8 @@ use rune_kit::{ComboboxState, PaneState};
 pub use crate::editor::Editor;
 
 use crate::core::{
-    Answer, CardSort, CardUpdate, CardView, Core, Cram, DeckSummary, Fixtures, HostStatus, Id, Imported, NewCard,
-    NextReview, Order, PairTicket, Remaining, Status, WebStatus, now_ms,
+    Answer, CardHistory, CardSort, CardUpdate, CardView, Core, Cram, DeckSummary, Fixtures, HostStatus, Id, Imported,
+    NewCard, NextReview, Order, PairTicket, Remaining, Status, WebStatus, now_ms,
 };
 use crate::keys::Action;
 
@@ -52,6 +53,8 @@ pub struct App {
     pub prefs: Prefs,
     pub review: Option<Review>,
     pub editor: Option<Editor>,
+    /// A card's page (⌘Y): the card and every review it has had, newest first.
+    pub history: Option<History>,
     pub settings: Option<Settings>,
     /// The keyboard shortcuts panel (`?`) is open.
     pub shortcuts: bool,
@@ -176,10 +179,20 @@ pub struct Review {
     pub started: Instant,
     /// Cards answered since the review started.
     pub answered: u32,
+    /// Cards remembered since the review started: one per card, since remembering graduates it out of the session.
+    pub remembered: u32,
+    /// The cards answered Forgot and not yet remembered again: the progress bar's red end, shrinking as they come back.
+    pub forgotten: HashSet<Id>,
     /// D was pressed once: pressing it again deletes the card.
     pub confirm_delete: bool,
     /// The deck picker that moves the card (⌃M).
     pub moving: ComboboxState,
+}
+
+/// A card's page: what the core says about the card (`cards.history`), refetched with the rest of the library.
+pub struct History {
+    pub card_id: Id,
+    pub data: CardHistory,
 }
 
 pub struct Settings {
@@ -223,6 +236,19 @@ impl Review {
 
     pub fn inbox(&self) -> bool {
         self.deck.is_none() && self.cram.is_none()
+    }
+
+    /// Cards still to get through: a cram's queue, or the core's due and new cards.
+    pub fn left(&self) -> u32 {
+        match &self.cram {
+            Some(cram) => cram.left() as u32,
+            None => (self.next.remaining.due + self.next.remaining.new) as u32,
+        }
+    }
+
+    /// Every card the session has had: the ones remembered, and the ones still to do (forgotten ones among them).
+    pub fn total(&self) -> u32 {
+        self.remembered + self.left()
     }
 
     /// Moves on to whatever card is current now, from its front.
@@ -296,6 +322,7 @@ impl App {
             prefs,
             review: None,
             editor: None,
+            history: None,
             settings: None,
             shortcuts: false,
             update: false,
@@ -547,6 +574,7 @@ impl App {
             self.load_cards();
         }
         self.refresh_review();
+        self.refresh_history();
     }
 
     fn load_cards(&mut self) {
@@ -597,6 +625,17 @@ impl App {
             review.moving.close();
         }
         review.next = next;
+    }
+
+    /// A card's page keeps up with the library: the card and its reviews come again after a `changed`.
+    fn refresh_history(&mut self) {
+        let Some(id) = self.history.as_ref().map(|h| h.card_id.clone()) else { return };
+        let history = self.core.history(&id);
+        if let Some(data) = self.ok(history)
+            && let Some(shown) = self.history.as_mut()
+        {
+            shown.data = data;
+        }
     }
 
     pub fn deck_summary(&self) -> Option<&DeckSummary> {
@@ -656,6 +695,7 @@ impl App {
         self.notice = None;
         self.review = None;
         self.editor = None;
+        self.history = None;
         self.settings = None;
         self.picking_view = false;
         self.picking_sort = false;
@@ -863,6 +903,7 @@ impl App {
             return;
         }
         self.editor = None;
+        self.history = None;
         self.settings = None;
         self.review = Some(Review {
             deck: self.deck.clone(),
@@ -873,6 +914,8 @@ impl App {
             leaving: None,
             started: Instant::now(),
             answered: 0,
+            remembered: 0,
+            forgotten: HashSet::new(),
             confirm_delete: false,
             moving: ComboboxState::default(),
         });
@@ -880,6 +923,7 @@ impl App {
 
     fn review_deck(&mut self, deck: Option<Id>) {
         self.editor = None;
+        self.history = None;
         self.settings = None;
         let next = self.core.next_review(deck.as_deref());
         if let Some(next) = self.ok(next) {
@@ -892,6 +936,8 @@ impl App {
                 leaving: None,
                 started: Instant::now(),
                 answered: 0,
+                remembered: 0,
+                forgotten: HashSet::new(),
                 confirm_delete: false,
                 moving: ComboboxState::default(),
             });
@@ -996,11 +1042,15 @@ impl App {
         });
         if let Some(cram) = review.cram.as_mut() {
             // Practice: the core hears nothing, and a forgotten card comes round again.
-            if cram.current().is_none() {
-                return;
-            }
+            let Some(id) = cram.current().map(|c| c.card.id.clone()) else { return };
             cram.answer(remembered);
             review.answered += 1;
+            if remembered {
+                review.remembered += 1;
+                review.forgotten.remove(&id);
+            } else {
+                review.forgotten.insert(id);
+            }
             review.next_card();
             // It comes in afresh, as the next card of a review does.
             review.revealing = true;
@@ -1011,7 +1061,7 @@ impl App {
         let card_id = card.card.id.clone();
         let deck = review.deck.clone();
         let duration_ms = Some(review.started.elapsed().as_millis() as i64);
-        let answered = self.core.answer(Answer { card_id, remembered, duration_ms });
+        let answered = self.core.answer(Answer { card_id: card_id.clone(), remembered, duration_ms });
         if self.ok(answered).is_none() {
             return;
         }
@@ -1024,6 +1074,12 @@ impl App {
         review.leaving = leaving;
         review.started = Instant::now();
         review.answered += 1;
+        if remembered {
+            review.remembered += 1;
+            review.forgotten.remove(&card_id);
+        } else {
+            review.forgotten.insert(card_id);
+        }
         review.confirm_delete = false;
         review.moving.close();
         let finished = review.card().is_none();
@@ -1059,6 +1115,44 @@ impl App {
         let Some(c) = self.cards.iter().find(|c| c.card.id == id).cloned() else { return };
         self.search.focused = false;
         self.open_editor(Editor::new(Some(c.card.id), &c.card.content, c.card.tags, c.card.deck_id));
+    }
+
+    /// Opens a card's page: its schedule and every review it has had, newest first. The editor gives way to it, as it
+    /// does to Settings and a review.
+    pub fn open_history(&mut self, id: &str) {
+        self.editor = None;
+        self.settings = None;
+        self.search.focused = false;
+        let history = self.core.history(id);
+        if let Some(data) = self.ok(history) {
+            self.history = Some(History { card_id: id.to_string(), data });
+        }
+    }
+
+    /// ⌘Y: the page of the card on screen — under review, in the editor, or the one selected in the deck — or back
+    /// from it. False when no card is on screen.
+    pub fn toggle_history(&mut self) -> bool {
+        if self.history.is_some() {
+            self.close_history();
+            return true;
+        }
+        let id = self
+            .review
+            .as_ref()
+            .and_then(|r| r.card().map(|c| c.card.id.clone()))
+            .or_else(|| self.editor.as_ref().and_then(|e| e.card.clone()))
+            .or_else(|| self.current().map(|c| c.card.id.clone()));
+        match id {
+            Some(id) => {
+                self.open_history(&id);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn close_history(&mut self) {
+        self.history = None;
     }
 
     fn open_editor(&mut self, editor: Editor) {
@@ -1181,6 +1275,7 @@ impl App {
     pub fn open_settings(&mut self) {
         self.editor = None;
         self.review = None;
+        self.history = None;
         self.rollover_menu = false;
         let (web, web_error) = match self.core.web_status() {
             Ok(web) => (web, None),
@@ -1477,6 +1572,37 @@ mod tests {
     }
 
     #[test]
+    fn a_cards_page_holds_its_reviews_and_goes_back() {
+        let mut s = App::new(Core::fixtures(Fixtures::LivedIn));
+        let spanish = s.decks.iter().find(|d| d.deck.name == "Spanish").map(|d| d.deck.id.clone());
+        s.select_deck(spanish);
+        let id = s.cards.iter().find(|c| c.card.content.contains("el desayuno")).map(|c| c.card.id.clone());
+        let id = id.expect("a reviewed card");
+        assert!(s.history.is_none());
+        s.open_history(&id);
+        let h = s.history.as_ref().expect("the card's page");
+        assert_eq!(h.data.card.card.id, id);
+        assert_eq!(h.data.reviews.len() as u32, h.data.card.schedule.reps, "every review the schedule counts");
+        let times: Vec<i64> = h.data.reviews.iter().map(|r| r.review.reviewed_at).collect();
+        assert!(times.windows(2).all(|w| w[0] >= w[1]), "newest first: {times:?}");
+        assert_eq!(h.data.reviews[0].schedule, h.data.card.schedule, "the newest review made the schedule it has");
+        // ⌘Y closes the page, and on a deck reopens the selected card's.
+        assert!(s.toggle_history());
+        assert!(s.history.is_none());
+        s.selected = Some(id);
+        assert!(s.toggle_history());
+        assert!(s.history.is_some());
+        // Picking a deck leaves the page behind.
+        s.select_deck(s.deck.clone());
+        assert!(s.history.is_none());
+
+        // A card never reviewed has a page too, with nothing in its history.
+        let r#new = s.cards.iter().find(|c| c.schedule.state == crate::core::State::New).map(|c| c.card.id.clone());
+        s.open_history(&r#new.expect("a new card"));
+        assert!(s.history.as_ref().is_some_and(|h| h.data.reviews.is_empty()));
+    }
+
+    #[test]
     fn sorts_are_remembered_per_deck_and_start_the_natural_way() {
         let mut s = App::new(Core::fixtures(Fixtures::LivedIn));
         let spanish = s.decks.iter().find(|d| d.deck.name == "Spanish").map(|d| d.deck.id.clone());
@@ -1689,13 +1815,25 @@ mod tests {
         s.answer(false);
         assert_eq!(on_screen(&s).as_ref(), shown.get(1));
         assert_eq!(s.review.as_ref().unwrap().shown, 1, "the next card starts at its front");
+        {
+            let r = s.review.as_ref().unwrap();
+            assert_eq!((r.remembered, r.forgotten.len()), (0, 1), "one forgotten, in red at the bar's end");
+            assert_eq!(r.total() as usize, shown.len(), "the bar counts every card the cram has");
+        }
         for _ in 1..shown.len() {
             s.answer(true);
         }
         assert_eq!(on_screen(&s).as_ref(), shown.first(), "the forgotten card comes round again");
+        {
+            let r = s.review.as_ref().unwrap();
+            assert_eq!((r.remembered as usize, r.forgotten.len()), (shown.len() - 1, 1), "red until it's remembered");
+            assert_eq!(r.total() as usize, shown.len());
+        }
         s.answer(true);
         let r = s.review.as_ref().unwrap();
         assert!(r.card().is_none() && !r.inbox());
+        assert_eq!((r.remembered as usize, r.forgotten.len()), (shown.len(), 0), "the red shrinks away as it fills");
+        assert_eq!(r.total() as usize, shown.len());
         assert_eq!(r.answered as usize, shown.len() + 1);
         s.refresh();
         assert_eq!((s.counts(), s.cards.clone()), before, "no review recorded, no schedule changed");

@@ -65,6 +65,8 @@ enum Command {
     },
     /// Show a card.
     Show { id: String },
+    /// Show a card's review history, newest first, and when it's next due.
+    History { id: String },
     /// Change a card's content, tags or deck.
     Edit {
         id: String,
@@ -377,6 +379,11 @@ fn command(c: &mut Client, cli: Cli) -> Result<()> {
             let card = c.card(&id)?;
             let deck = c.decks()?.into_iter().find(|d| d.deck.id == card.card.deck_id).map(|d| d.deck.name);
             emit(json, &card, |card| output::card(card, deck.as_deref()))
+        }
+        Command::History { id } => {
+            let history = c.history(&id)?;
+            let deck = c.decks()?.into_iter().find(|d| d.deck.id == history.card.card.deck_id).map(|d| d.deck.name);
+            emit(json, &history, |h| output::history(h, deck.as_deref()))
         }
         Command::Edit { id, content, tags, deck } => {
             let deck_id = deck.map(|d| c.resolve_deck(&d, false).map(|d| d.id)).transpose()?;

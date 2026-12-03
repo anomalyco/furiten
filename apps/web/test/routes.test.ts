@@ -8,6 +8,8 @@ describe("routes", () => {
     expect(paths.deckCram("a b", "?tag=x")).toBe("/decks/a%20b/cram?tag=x");
     expect(paths.tagCram("a/b")).toBe("/tags/a%2Fb/cram");
     expect(paths.tag("a/b", "?view=list")).toBe("/tags/a%2Fb?view=list");
+    expect(paths.cardHistory("01HZY")).toBe("/cards/01HZY/history");
+    expect(paths.cardHistory("a b")).toBe("/cards/a%20b/history");
   });
 
   test("search is a layer over any page", () => {

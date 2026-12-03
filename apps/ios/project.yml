@@ -40,11 +40,12 @@ targets:
         NSCameraUsageDescription: Furiten scans the code in your computer's Furiten Settings to pair with it.
         # `furiten://pair/<ticket>`, which the computer's pairing QR code holds, opens pairing.
         CFBundleURLTypes:
-          - CFBundleURLName: co.anomaly.furiten
+          - CFBundleURLName: anomaly.furiten.mobile
             CFBundleURLSchemes: [furiten]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: co.anomaly.furiten
+        # The App Store Connect record's bundle ID (the desktop keeps co.anomaly.furiten: it isn't on the App Store).
+        PRODUCT_BUNDLE_IDENTIFIER: anomaly.furiten.mobile
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Furiten
         # Rendered from the web app's icon by scripts/icons.sh.

@@ -523,7 +523,14 @@ export function Cards(props: { page: Page; onNewCard?: () => void }) {
                 </For>
               </div>
               <Show when={detail() ?? (window.matchMedia("(min-width: 700px)").matches ? cards()[0] : undefined)}>
-                {(card) => <Detail card={card()} onEdit={() => edit(card())} onClose={() => setSelected(null)} />}
+                {(card) => (
+                  <Detail
+                    card={card()}
+                    onEdit={() => edit(card())}
+                    onHistory={() => overlay.open(paths.cardHistory(card().id))}
+                    onClose={() => setSelected(null)}
+                  />
+                )}
               </Show>
             </div>
           </Show>
@@ -533,7 +540,7 @@ export function Cards(props: { page: Page; onNewCard?: () => void }) {
   );
 }
 
-function Detail(props: { card: CardView; onEdit: () => void; onClose: () => void }) {
+function Detail(props: { card: CardView; onEdit: () => void; onHistory: () => void; onClose: () => void }) {
   const s = () => props.card.schedule;
   return (
     <section class="detail">
@@ -542,6 +549,10 @@ function Detail(props: { card: CardView; onEdit: () => void; onClose: () => void
           <Icon name="back" />
         </button>
         <span class="spacer" />
+        <button data-component="button-v2" data-variant="neutral" data-size="touch" onClick={() => props.onHistory()}>
+          <Icon name="clock" />
+          History
+        </button>
         <button data-component="button-v2" data-variant="neutral" data-size="touch" onClick={() => props.onEdit()}>
           <Icon name="edit" />
           Edit card

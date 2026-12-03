@@ -5,6 +5,7 @@ mod cards;
 mod deck;
 mod editor;
 pub mod format;
+mod history;
 mod icons;
 mod markup;
 mod review;
@@ -22,6 +23,7 @@ use crate::theme;
 
 pub use deck::key as deck_key;
 pub use editor::key as editor_key;
+pub use history::key as history_key;
 pub use review::key as review_key;
 
 /// The narrowest the main pane gets beside the open sidebar; narrower, the sidebar pushes it aside instead.
@@ -38,6 +40,8 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
         (connecting(s, &k), Toolbar::new())
     } else if let Some(settings) = &s.settings {
         settings::view(s, settings, &k, &mut layer)
+    } else if let Some(h) = &s.history {
+        history::view(s, h, &k)
     } else if let Some(r) = &s.review {
         review::view(s, r, &k, &mut layer, cx)
     } else {

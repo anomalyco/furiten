@@ -34,7 +34,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::model::{CardView, Deck, DeckSummary};
+use crate::model::{CardHistory, CardView, Deck, DeckSummary};
 use crate::protocol::*;
 use crate::server::socket_path;
 use crate::{Error, Result};
@@ -150,6 +150,11 @@ impl Client {
 
     pub fn card(&mut self, id: &str) -> Result<CardView> {
         self.call("cards.get", IdParams { id: id.to_string() })
+    }
+
+    /// A card's reviews, newest first, each with the schedule it produced, and the card with its current schedule.
+    pub fn history(&mut self, card_id: &str) -> Result<CardHistory> {
+        self.call("cards.history", IdParams { id: card_id.to_string() })
     }
 
     /// Every tag in use, the most recently used first; with `deck_id`, those used in that deck (or its subdecks) first.

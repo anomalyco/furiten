@@ -186,6 +186,17 @@ impl Core {
         }
     }
 
+    /// A card's reviews, newest first, each with the schedule it produced, and the card with its current schedule.
+    // The card page reads it, and the page lands with the UI.
+    #[allow(dead_code)]
+    pub fn history(&mut self, id: &str) -> Result<CardHistory> {
+        match self {
+            Core::Live(c) => c.history(id).map_err(err),
+            Core::Fixture(f) => f.history(id),
+            Core::Pending => Err(PENDING.into()),
+        }
+    }
+
     /// Every tag in use, those used in `deck_id` (or its subdecks) first, each part the most recently used first.
     pub fn tags(&mut self, deck_id: &str) -> Result<Vec<TagSummary>> {
         match self {

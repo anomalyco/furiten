@@ -979,6 +979,7 @@ body {
 .detail-head {
   display: flex;
   align-items: center;
+  gap: 8px;
   margin: 0 -8px 12px;
 }
 
@@ -1031,6 +1032,211 @@ body {
   border: 0;
   border-top: 1px solid var(--border-strong);
   margin: 20px 0;
+}
+
+/* A card's history page (/cards/:id/history): the card, where it stands and every review that made it. */
+
+.history-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 2px 14px calc(var(--bottom) + 32px);
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* One reading column on a desktop window, as wide as review's card. */
+@media (min-width: 700px) {
+  .history-scroll > * {
+    width: 100%;
+    max-width: 720px;
+    margin-inline: auto;
+  }
+}
+
+.history-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+/* The card itself, on the same lit surface as a tile, in the column detail's size. */
+.history-card {
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--layer-1);
+  box-shadow: var(--edge-raised);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.history-card .side-rule {
+  margin: 16px 0;
+}
+
+.history-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.history-deck {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.history-deck .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--faint);
+}
+
+/* Where it stands: next due, then the schedule behind it. */
+.history-panel {
+  padding: 16px 18px 18px;
+  border-radius: var(--radius);
+  background: var(--layer-1);
+  box-shadow: var(--edge);
+}
+
+.history-due {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.history-absolute {
+  margin: 2px 0 0;
+}
+
+.history-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  gap: 14px 10px;
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.history-facts div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.history-facts dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Every review, newest first: the answer and what it scheduled, over when it happened. */
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius);
+  background: var(--layer-1);
+  box-shadow: var(--edge);
+  overflow: hidden;
+}
+
+.history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 14px;
+  padding: 12px 18px;
+}
+
+.history-row + .history-row {
+  border-top: 1px solid var(--border-muted);
+}
+
+.history-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.history-answer {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.history-answer.remembered {
+  color: var(--remembered);
+}
+
+.history-answer.forgot {
+  color: var(--forgot);
+}
+
+.history-scheduled {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.history-row-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.history-took {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.history-took .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.history-empty {
+  padding: 26px 18px;
+  border-radius: var(--radius);
+  border: 1.5px dashed var(--border-strong);
+  text-align: center;
+}
+
+.history-empty p {
+  margin: 0;
+}
+
+.history-empty p + p {
+  margin-top: 4px;
 }
 
 /* Deck footer: search on the left and New card on the right float over the cards; search opens into a field across
@@ -1293,6 +1499,44 @@ body {
   height: 16px;
 }
 
+/* The forgotten count beside the cards left, and the session's bar under the toolbar: remembered in grey from the
+   left, the cards still to do in the track between, and the ones forgotten so far in red from the right. */
+.review-status {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.review-status .forgotten {
+  color: color-mix(in srgb, var(--forgot) 82%, var(--page));
+}
+
+.review-progress {
+  position: relative;
+  flex: none;
+  height: 3px;
+  background: var(--layer-2);
+  overflow: hidden;
+}
+
+.review-progress span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.review-progress-remembered {
+  left: 0;
+  background: var(--muted);
+}
+
+.review-progress-forgotten {
+  right: 0;
+  background: color-mix(in srgb, var(--forgot) 82%, var(--page));
+}
+
 @keyframes rise {
   from {
     transform: translateY(24px);
@@ -1307,7 +1551,7 @@ body {
   flex-direction: column;
   align-items: center;
   /* Top-anchored, so revealing a side grows the card downward without moving the front. */
-  padding: 8px 16px;
+  padding: 16px;
   overflow: hidden;
 }
 
@@ -1739,6 +1983,10 @@ body {
   border-radius: 10px;
   text-align: left;
   font-size: 15px;
+  color: var(--text);
+}
+
+.editor-menu .menu-item.danger {
   color: var(--danger);
 }
 

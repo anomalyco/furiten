@@ -51,6 +51,13 @@ fn clients_talk_to_the_core_and_hear_about_changes() {
     assert_eq!(next.remaining, Remaining { due: 0, new: 2 });
     let answered = a.answer(&next.card.unwrap().card.id, true, Some(1500)).unwrap();
     assert_eq!(answered.schedule.state, crate::State::Review);
+    let history = b.history(&answered.card.id).unwrap();
+    assert_eq!((history.reviews.len(), history.card.schedule), (1, answered.schedule));
+    let only = &history.reviews[0];
+    assert_eq!((only.remembered, only.review.duration_ms), (true, Some(1500)));
+    assert_eq!(only.schedule, answered.schedule);
+    assert!(only.interval_days >= 1);
+    assert_eq!(b.history("nope").unwrap_err().code, "not_found");
     assert_eq!(b.stats(Some(&deck.id)).unwrap().reviews_today, 1);
     assert_eq!(b.resolve_deck("spanish", false).unwrap().id, deck.id);
     assert_eq!(b.resolve_deck("French", true).unwrap().name, "French");
@@ -269,6 +276,19 @@ mod web_access {
             Some(json!({ "remembered": true, "duration_ms": 900 })),
         );
         assert_eq!((status, answered["schedule"]["reps"].as_u64()), (200, Some(1)));
+
+        // A card's history: its reviews, newest first, each with the schedule it produced.
+        let (status, history) = http(port, "GET", &format!("/v1/cards/{id}/reviews"), t, None);
+        assert_eq!(status, 200);
+        assert_eq!(history["card"]["id"], json!(id));
+        let reviews = history["reviews"].as_array().unwrap();
+        assert_eq!(reviews.len(), 1);
+        assert_eq!(history["card"]["schedule"], reviews[0]["schedule"]);
+        assert_eq!(reviews[0]["remembered"], json!(true));
+        assert_eq!(reviews[0]["duration_ms"], json!(900));
+        assert!(reviews[0]["interval_days"].as_i64().unwrap() >= 1);
+        assert_eq!(http(port, "GET", "/v1/cards/nope/reviews", t, None).0, 404);
+
         let (_, tags) = http(port, "GET", &format!("/v1/tags?deck_id={deck}"), t, None);
         assert_eq!(tags["tags"][0]["tag"], "greeting");
         let (_, stats) = http(port, "GET", "/v1/stats", t, None);

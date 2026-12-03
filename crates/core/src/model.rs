@@ -105,6 +105,27 @@ impl From<furiten_srs::Schedule> for Schedule {
     }
 }
 
+/// One review as a card's history shows it: the review, and the schedule that review produced.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReviewView {
+    #[serde(flatten)]
+    pub review: Review,
+    /// The answer: every grade but forgotten counts as remembered.
+    pub remembered: bool,
+    /// Whole days from the review to the `due` it scheduled: `0` when the card came back at once (a lapse, or a
+    /// new card), the interval FSRS picked when it went to `review`.
+    pub interval_days: i64,
+    /// The card's schedule right after this review, so the newest review's `schedule` is the card's current one.
+    pub schedule: Schedule,
+}
+
+/// A card's review history: the card with its current schedule, and its reviews, newest first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CardHistory {
+    pub card: CardView,
+    pub reviews: Vec<ReviewView>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DeckSummary {
     #[serde(flatten)]

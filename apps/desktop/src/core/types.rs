@@ -7,7 +7,7 @@ pub use furiten_core::protocol::{
     Answer, CardQuery, CardSort, CardUpdate, HostStatus, Imported, NewCard, NextReview, PairTicket, Remaining,
     Settings, SettingsUpdate, Status, TagSummary, WebEnable, WebStatus,
 };
-pub use furiten_core::{Card, CardView, Deck, DeckSummary, Schedule, State};
+pub use furiten_core::{Card, CardHistory, CardView, Deck, DeckSummary, Review, ReviewView, Schedule, State};
 
 pub type Id = String;
 

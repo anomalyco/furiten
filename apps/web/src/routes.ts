@@ -11,6 +11,7 @@ import type { Sort, View } from "./types.ts";
 //   /decks/:deck/cram               Cramming the cards its page lists (with its search, tag and sort), over it
 //   /tags/:tag                      Every card with a tag, from every deck
 //   /tags/:tag/cram                 Cramming the cards its page lists (with its search and sort), over it
+//   /cards/:id/history              One card: itself, what's next and every review that made it
 //
 // A deck's page (and its review or cram) keeps the rest in the query: `q` (search), `tag` (only cards with it), `view` (grid, list, column), `sort`
 // (`name`, `name-desc`…), `seed` (a random sort's order), `card` (the card open in column view), `edit` (the editor:
@@ -44,6 +45,7 @@ export const paths = {
   deckCram: (id: string, search = "") => `/decks/${encodeURIComponent(id)}/cram${search}`,
   tag: (tag: string, search = "") => `/tags/${encodeURIComponent(tag)}${search}`,
   tagCram: (tag: string, search = "") => `/tags/${encodeURIComponent(tag)}/cram${search}`,
+  cardHistory: (id: string) => `/cards/${encodeURIComponent(id)}/history`,
 };
 
 /** What keys a tag's page among the pages of cards (its cards, view and sort), apart from any deck's id. */

@@ -91,6 +91,38 @@ final class Core: @unchecked Sendable {
         let _: Ack = try await call("cards.delete", ID(id: id))
     }
 
+    /// A card's page: the card with its current schedule, and every review newest first with the schedule that review
+    /// produced (`furiten_card_history`, docs/contract.md, "Mobile").
+    func history(_ id: String) async throws -> CardHistory {
+        // The core's answer, off the main thread: the call blocks while the core works (a sync, say).
+        let (data, failure): (Data?, CoreError?) = await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async { [handle] in
+                var error: UnsafeMutablePointer<CChar>?
+                let out = id.withCString { furiten_card_history(handle.raw, $0, &error) }
+                guard let out else {
+                    // The error is the contract's `{ code, message }`, never a reply line.
+                    let detail = error.flatMap { e -> CoreError? in
+                        defer { furiten_string_free(e) }
+                        return try? decoder.decode(CoreError.self, from: Data(String(cString: e).utf8))
+                    }
+                    done.resume(returning: (nil, detail ?? CoreError(
+                        code: "internal", message: "Couldn’t load this card’s history")))
+                    return
+                }
+                defer { furiten_string_free(out) }
+                done.resume(returning: (Data(String(cString: out).utf8), nil))
+            }
+        }
+        try Task.checkCancellation()
+        if let failure { throw failure }
+        guard let data else { throw CoreError(code: "internal", message: "No answer from the core") }
+        do {
+            return try decoder.decode(CardHistory.self, from: data)
+        } catch {
+            throw CoreError(code: "internal", message: "The core sent something unexpected: \(error)")
+        }
+    }
+
     func tags(deck: String?) async throws -> [TagSummary] {
         try await call("tags.list", DeckFilter(deckId: deck))
     }

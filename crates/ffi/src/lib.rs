@@ -65,6 +65,41 @@ pub unsafe extern "C" fn furiten_request(core: *mut FuritenCore, request: *const
     into_c(reply)
 }
 
+/// A card's history (`CardHistory` in docs/contract.md): the card with its current schedule and its reviews,
+/// newest first, each with the schedule that review produced, as JSON. On failure returns NULL and, if `error`
+/// isn't NULL, sets it to a `{ code, message }` JSON string to free with furiten_string_free.
+///
+/// # Safety
+/// `core` must come from `furiten_open` and not be closed; `card_id` must be NUL-terminated UTF-8, and `error`,
+/// if not null, writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn furiten_card_history(
+    core: *mut FuritenCore,
+    card_id: *const c_char,
+    error: *mut *mut c_char,
+) -> *mut c_char {
+    let core = unsafe { &*core };
+    match unsafe { str_arg(card_id) }.and_then(|id| card_history(core, id)) {
+        Ok(history) => into_c(history),
+        Err(e) => {
+            if !error.is_null() {
+                unsafe { *error = into_c(serde_json::json!(e).to_string()) };
+            }
+            ptr::null_mut()
+        }
+    }
+}
+
+/// `cards.history` through the embedded core, its reply unwrapped to the result's JSON.
+fn card_history(core: &FuritenCore, card_id: &str) -> Result<String, Error> {
+    let line = serde_json::json!({ "id": 0, "method": "cards.history", "params": { "id": card_id } }).to_string();
+    let reply: serde_json::Value = serde_json::from_str(&core.0.request(&line)).map_err(Error::internal)?;
+    if let Some(error) = reply.get("error") {
+        return Err(serde_json::from_value(error.clone()).map_err(Error::internal)?);
+    }
+    Ok(reply.get("result").cloned().unwrap_or_default().to_string())
+}
+
 /// # Safety
 /// `core` must come from `furiten_open` and not be closed.
 #[unsafe(no_mangle)]

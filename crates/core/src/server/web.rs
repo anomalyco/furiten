@@ -255,6 +255,7 @@ fn route(
         (Method::Get, ["cards", id]) => ("cards.get", json!({ "id": id }), None),
         (Method::Patch, ["cards", id]) => ("cards.update", with_id(body, "id", id), None),
         (Method::Delete, ["cards", id]) => ("cards.delete", json!({ "id": id }), None),
+        (Method::Get, ["cards", id, "reviews"]) => ("cards.history", json!({ "id": id }), None),
         (Method::Post, ["cards", id, "reviews"]) => ("review.answer", with_id(body, "card_id", id), None),
         (Method::Get, ["review", "next"]) => ("review.next", deck_filter(), None),
         (Method::Get, ["stats"]) => ("stats", deck_filter(), None),

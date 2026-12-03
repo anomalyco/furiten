@@ -1,6 +1,6 @@
 //! Human-readable output.
 
-use furiten_core::model::{CardView, DeckSummary};
+use furiten_core::model::{CardHistory, CardView, DeckSummary, ReviewView};
 use std::io::IsTerminal;
 
 use furiten_core::protocol::{
@@ -172,14 +172,51 @@ pub fn cards(cards: &[CardView]) -> String {
 }
 
 pub fn card(c: &CardView, deck: Option<&str>) -> String {
-    let s = &c.schedule;
     let mut out = format!("{}  deck: {}", c.card.id, deck.unwrap_or(&c.card.deck_id));
     if !c.card.tags.is_empty() {
         out.push_str(&format!("  tags: {}", c.card.tags.join(", ")));
     }
-    out.push_str(&format!("\n{}, {}, {} reps, {} lapses\n\n", s.state.as_str(), due(c), s.reps, s.lapses));
+    out.push('\n');
+    out.push_str(&summary(c));
+    out.push_str("\n\n");
     out.push_str(&c.sides.join("\n---\n"));
     out
+}
+
+/// A card's state, when it's due and how much it's been reviewed.
+fn summary(c: &CardView) -> String {
+    let s = &c.schedule;
+    format!("{}, {}, {} reps, {} lapses", s.state.as_str(), due(c), s.reps, s.lapses)
+}
+
+/// The card with its current schedule, then every review, newest first, each with what it scheduled.
+pub fn history(h: &CardHistory, deck: Option<&str>) -> String {
+    let mut out = format!("{}  deck: {}", h.card.card.id, deck.unwrap_or(&h.card.card.deck_id));
+    if !h.card.card.tags.is_empty() {
+        out.push_str(&format!("  tags: {}", h.card.card.tags.join(", ")));
+    }
+    out.push('\n');
+    out.push_str(&summary(&h.card));
+    if h.reviews.is_empty() {
+        out.push_str("\n\nNever reviewed.");
+        return out;
+    }
+    out.push('\n');
+    let lines: Vec<String> = h.reviews.iter().map(review_line).collect();
+    out.push('\n');
+    out.push_str(&lines.join("\n"));
+    out
+}
+
+/// One review: when, remembered or forgot, what it scheduled and how long it took.
+fn review_line(r: &ReviewView) -> String {
+    let answer = if r.remembered { "Remembered" } else { "Forgot" };
+    let next = match r.interval_days {
+        0 => "again at once".to_string(),
+        days => format!("next in {}", plural(days as u64, "day")),
+    };
+    let took = r.review.duration_ms.map(|ms| format!("  took {:.1}s", ms as f64 / 1000.0)).unwrap_or_default();
+    format!("{:>9}  {answer:<10}  {next:<14}{took}", relative(r.review.reviewed_at)).trim_end().to_string()
 }
 
 pub fn next(n: &NextReview) -> String {

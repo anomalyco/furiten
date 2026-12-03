@@ -396,6 +396,19 @@ pub fn dialog(s: &App, e: &Editor, k: &Kit, layer: &mut Vec<El>) {
     fields = fields.child(tag_draft(e, k));
 
     let mut footer = row().key("footer").w_full().gap(6.0).center_y().pt(4.0);
+    // The card's page, for a card that's been saved: its reviews, newest first.
+    if let Some(id) = e.card.clone() {
+        footer = footer.child(
+            Button::new("History")
+                .icon(&icons::CLOCK)
+                .variant(ButtonVariant::GhostMuted)
+                .help("Card history")
+                .shortcut(keys::hint(Action::History))
+                .on_press(move |s: &mut App| s.open_history(&id))
+                .build(k)
+                .key("history"),
+        );
+    }
     if e.card.is_some() {
         let label = if e.confirm_delete { "Delete this card" } else { "Delete card" };
         footer = footer.child(

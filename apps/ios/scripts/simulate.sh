@@ -1,11 +1,11 @@
 #!/bin/sh
 # Builds the iOS app for the booted simulator, installs it and launches it with any launch arguments, such as
-# `-pair <ticket>` to pair with a computer (from `furiten host pair`) or `-screen review` (see `Scripted`).
+# `-pair <ticket>` to pair with a computer (from `furiten host pair`) or `-screen history` (see `Scripted`).
 #   apps/ios/scripts/simulate.sh [launch arguments…]    e.g. -pair rchub1… -screen settings
 set -eu
 
 ios="$(cd "$(dirname "$0")/.." && pwd)"
-bundle=co.anomaly.furiten
+bundle=anomaly.furiten.mobile
 build="$ios/build/xcode-sim"
 
 cd "$ios"

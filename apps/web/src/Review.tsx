@@ -129,6 +129,10 @@ export function Review(props: { deck: string | null; cram?: Cram }) {
   let queue: CardView[] | null = null;
   const [cramTotal, setCramTotal] = createSignal(0);
   const [forgotten, setForgotten] = createSignal(0);
+  /** Every card the session has had, which grows if more come due while the inbox stays open. */
+  const [sessionTotal, setSessionTotal] = createSignal(0);
+  /** The cards answered Forgot and not yet remembered again: the bar's red end. */
+  const [lapsed, setLapsed] = createSignal<ReadonlySet<string>>(new Set());
 
   const inbox = () => props.deck === null && !props.cram;
   const deck = createMemo(() => app.state.decks.find((d) => d.id === props.deck));
@@ -137,6 +141,24 @@ export function Review(props: { deck: string | null; cram?: Cram }) {
     const c = card();
     return c !== null && shown() >= c.sides.length;
   };
+  /** Cards still to get through: a cram's queue, or the core's due and new cards. */
+  const remaining = () => {
+    const n = next();
+    return n ? n.remaining.due + n.remaining.new : 0;
+  };
+  /**
+   * The bar's parts, out of every card the session has had: remembered (from the left), still to do (between), and
+   * forgotten so far (from the right, shrinking as those cards are remembered again).
+   */
+  const progress = createMemo(() => {
+    const left = remaining();
+    const total = Math.max(sessionTotal(), left);
+    return {
+      total,
+      remembered: Math.max(0, total - left),
+      forgotten: Math.min(lapsed().size, left),
+    };
+  });
 
   const load = async () => {
     const c = app.client();
@@ -152,6 +174,10 @@ export function Review(props: { deck: string | null; cram?: Cram }) {
       } else {
         n = await c.next(props.deck ?? undefined);
       }
+      // Cards can come due while the inbox stays open: the bar makes room for them without losing what is done.
+      const left = n.remaining.due + n.remaining.new;
+      const before = next()?.remaining;
+      setSessionTotal((total) => total + Math.max(0, left - (before ? before.due + before.new : 0)));
       setNext(n);
       setShown(1);
       setDrag(0);
@@ -205,6 +231,12 @@ export function Review(props: { deck: string | null; cram?: Cram }) {
         new Promise((done) => setTimeout(done, FLY_OFF)),
       ]);
       setAnswered(answered() + 1);
+      setLapsed((ids) => {
+        const after = new Set(ids);
+        if (remembered) after.delete(c.id);
+        else after.add(c.id);
+        return after;
+      });
       await load();
       // Keep the sidebar's counts current.
       if (inbox()) void app.refreshDecks();
@@ -347,8 +379,13 @@ export function Review(props: { deck: string | null; cram?: Cram }) {
           <span>{props.cram?.title ?? deck()?.name ?? "Review"}</span>
           <Show when={next()}>
             {(n) => (
-              <span class="faint small">
-                {props.cram ? `${n().remaining.due} left` : counts(n().remaining.due, n().remaining.new)}
+              <span class="review-status small">
+                <span class="faint">
+                  {props.cram ? `${n().remaining.due} left` : counts(n().remaining.due, n().remaining.new)}
+                </span>
+                <Show when={progress().forgotten > 0}>
+                  <span class="forgotten">{progress().forgotten} forgotten</span>
+                </Show>
               </span>
             )}
           </Show>
@@ -359,6 +396,26 @@ export function Review(props: { deck: string | null; cram?: Cram }) {
           </button>
         </Show>
       </header>
+
+      <Show when={progress().total > 0}>
+        <div
+          class="review-progress"
+          role="progressbar"
+          aria-label="Review progress"
+          aria-valuemin={0}
+          aria-valuemax={progress().total}
+          aria-valuenow={progress().remembered}
+        >
+          <span
+            class="review-progress-remembered"
+            style={{ width: `${(progress().remembered / progress().total) * 100}%` }}
+          />
+          <span
+            class="review-progress-forgotten"
+            style={{ width: `${(progress().forgotten / progress().total) * 100}%` }}
+          />
+        </div>
+      </Show>
 
       <Show
         when={next()}

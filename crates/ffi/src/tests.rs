@@ -19,6 +19,51 @@ fn request(core: *mut FuritenCore, line: &str) -> String {
     }
 }
 
+/// `furiten_card_history`: the history's JSON, or the error's.
+fn history(core: *mut FuritenCore, card_id: &str) -> Result<serde_json::Value, serde_json::Value> {
+    let card_id = CString::new(card_id).unwrap();
+    let mut error = ptr::null_mut();
+    let reply = unsafe { furiten_card_history(core, card_id.as_ptr(), &mut error) };
+    let ok = !reply.is_null();
+    let text = if ok { reply } else { error };
+    assert!(!text.is_null(), "neither a history nor an error");
+    let json = unsafe { CStr::from_ptr(text) }.to_str().unwrap().to_string();
+    unsafe { furiten_string_free(text) };
+    let json = serde_json::from_str(&json).unwrap();
+    if ok { Ok(json) } else { Err(json) }
+}
+
+#[test]
+fn a_cards_history_reads_through_the_c_abi() {
+    let id = furiten_core::model::ulid();
+    let home = std::env::temp_dir().join(format!("rc-ffi-history-{}", &id[16..]));
+    let home_c = CString::new(home.to_str().unwrap()).unwrap();
+    unsafe {
+        let core = furiten_open(home_c.as_ptr(), None, ptr::null_mut(), ptr::null_mut());
+        assert!(!core.is_null());
+        let next: serde_json::Value =
+            serde_json::from_str(&request(core, r#"{"id":1,"method":"review.next"}"#)).unwrap();
+        let card = next["result"]["card"]["id"].as_str().unwrap().to_string();
+        assert!(history(core, &card).unwrap()["reviews"].as_array().unwrap().is_empty(), "never reviewed");
+        request(
+            core,
+            &format!(
+                r#"{{"id":2,"method":"review.answer","params":{{"card_id":"{card}","remembered":true,"duration_ms":1200}}}}"#
+            ),
+        );
+        let read = history(core, &card).unwrap();
+        let reviews = read["reviews"].as_array().unwrap();
+        assert_eq!(reviews.len(), 1);
+        assert_eq!(reviews[0]["remembered"], true);
+        assert_eq!(reviews[0]["duration_ms"], 1200);
+        assert_eq!(read["card"]["schedule"]["reps"], 1);
+        assert_eq!(reviews[0]["schedule"], read["card"]["schedule"]);
+        assert_eq!(history(core, "nope").unwrap_err()["code"], "not_found");
+        furiten_close(core);
+    }
+    std::fs::remove_dir_all(home).unwrap();
+}
+
 #[test]
 fn the_c_abi_passes_protocol_lines_through() {
     let id = furiten_core::model::ulid();

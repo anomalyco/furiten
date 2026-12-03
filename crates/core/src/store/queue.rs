@@ -6,7 +6,7 @@ use furiten_srs::{Rating, Scheduler};
 use rusqlite::{Connection, OptionalExtension, named_params, params};
 
 use super::{Store, next_dirty, subtree};
-use crate::model::{CardView, Review, State, ulid};
+use crate::model::{CardHistory, CardView, Review, ReviewView, Schedule, State, ulid};
 use crate::protocol::{Answer, NextReview, Remaining, Settings, SettingsUpdate, Stats};
 use crate::{Error, Result};
 
@@ -108,6 +108,44 @@ impl Store {
         recompute(&tx, &self.scheduler, &review.card_id)?;
         tx.commit()?;
         self.card(&review.card_id)
+    }
+
+    /// A card's reviews, newest first, each with the schedule that review produced, and the card with its current
+    /// schedule. Folding them is how the store derives the schedule, so the newest review's is the card's own.
+    pub fn history(&self, card_id: &str) -> Result<CardHistory> {
+        let card = self.card(card_id)?;
+        let reviews = self
+            .conn
+            .prepare(
+                "SELECT id, card_id, rating, reviewed_at, duration_ms FROM reviews WHERE card_id = ?1 \
+                 ORDER BY reviewed_at, id",
+            )?
+            .query_map([card_id], |r| {
+                Ok(Review {
+                    id: r.get(0)?,
+                    card_id: r.get(1)?,
+                    rating: r.get(2)?,
+                    reviewed_at: r.get(3)?,
+                    duration_ms: r.get(4)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<Review>>>()?;
+        let mut schedule = furiten_srs::Schedule::new(card.card.created_at);
+        let mut views = Vec::with_capacity(reviews.len());
+        for review in reviews {
+            // As when the schedule is recomputed: a rating a sync peer made up doesn't count.
+            let Some(rating) = Rating::from_u8(review.rating) else { continue };
+            schedule = self.scheduler.review(&schedule, rating, review.reviewed_at);
+            let after = Schedule::from(schedule);
+            views.push(ReviewView {
+                remembered: rating != Rating::Again,
+                interval_days: (after.due - review.reviewed_at) / DAY,
+                schedule: after,
+                review,
+            });
+        }
+        views.reverse();
+        Ok(CardHistory { card, reviews: views })
     }
 
     pub fn stats(&self, deck_id: Option<&str>) -> Result<Stats> {

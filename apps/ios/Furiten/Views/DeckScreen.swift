@@ -10,6 +10,8 @@ struct DeckScreen: View {
     @State private var editing: Editing?
     @State private var draft = ""
     @State private var cramming: Cram?
+    /// The card whose history is open, as a sheet.
+    @State private var history: CardHistoryTarget?
     /// The card open beside the list in the column view, on iPad.
     @State private var selected: String?
 
@@ -26,6 +28,7 @@ struct DeckScreen: View {
         }
         .sheet(item: $editing) { CardEditor(editing: $0) }
         .cramSheet($cramming)
+        .cardHistorySheet($history)
         .onChange(of: library.deckId) {
             draft = ""
             selected = nil
@@ -38,6 +41,7 @@ struct DeckScreen: View {
             case "new": editing = .new(deck: deck.id)
             case "editor": editing = library.cards.last.map(Editing.edit)
             case "cram": cramming = Cram(title: deck.name, deck: deck.id, cards: library.cards)
+            case "history": history = library.cards.first.map(CardHistoryTarget.init)
             default: break
             }
         }
@@ -95,7 +99,7 @@ struct DeckScreen: View {
         } else {
             CardList(
                 cards: library.cards, layout: library.layout(deck.id), selected: $selected, editing: $editing,
-                onNew: { editing = .new(deck: deck.id) })
+                history: $history, onNew: { editing = .new(deck: deck.id) })
         }
     }
 
@@ -136,6 +140,8 @@ struct CardList: View {
     let layout: CardLayout
     @Binding var selected: String?
     @Binding var editing: Editing?
+    /// The card whose history is open (DeckScreen, TagScreen own it, so a scripted run can open one).
+    @Binding var history: CardHistoryTarget?
     var onNew: (() -> Void)?
     @State private var deleting: CardView?
 
@@ -208,8 +214,14 @@ struct CardList: View {
             ScrollView {
                 if let open {
                     VStack(alignment: .trailing, spacing: 12) {
-                        Button("Edit card", systemImage: "pencil") { editing = .edit(open) }
+                        HStack(spacing: 12) {
+                            Button("History", systemImage: "clock.arrow.circlepath") {
+                                history = CardHistoryTarget(card: open)
+                            }
                             .buttonStyle(.glass)
+                            Button("Edit card", systemImage: "pencil") { editing = .edit(open) }
+                                .buttonStyle(.glass)
+                        }
                         CardSides(card: open)
                     }
                     .frame(maxWidth: 760)
@@ -254,11 +266,14 @@ struct CardList: View {
 
     @ViewBuilder
     private func menu(_ card: CardView) -> some View {
+        Button("History", systemImage: "clock.arrow.circlepath") { history = CardHistoryTarget(card: card) }
         Button("Edit card", systemImage: "pencil") { editing = .edit(card) }
         Button("Delete card", systemImage: "trash", role: .destructive) { deleting = card }
     }
 
+    @ViewBuilder
     private func swipe(_ card: CardView) -> some View {
+        Button("History", systemImage: "clock.arrow.circlepath") { history = CardHistoryTarget(card: card) }
         Button("Delete", systemImage: "trash", role: .destructive) { delete(card) }
     }
 
@@ -418,6 +433,7 @@ struct CardDetail: View {
     let card: CardView
     let edit: () -> Void
     @Environment(\.palette) private var palette
+    @State private var history: CardHistoryTarget?
 
     var body: some View {
         ScrollView { CardSides(card: card).padding(16) }
@@ -425,8 +441,12 @@ struct CardDetail: View {
             .navigationTitle(plain(card.sides.first ?? ""))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("History", systemImage: "clock.arrow.circlepath") { history = CardHistoryTarget(card: card) }
+                }
                 ToolbarItem(placement: .topBarTrailing) { Button("Edit card", systemImage: "pencil", action: edit) }
             }
+            .cardHistorySheet($history)
     }
 }
 

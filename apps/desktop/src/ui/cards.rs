@@ -9,6 +9,7 @@ use rune_kit::{ControlSize, IconButton, IconButtonVariant, Keybind, KeybindVaria
 use super::{format, icons};
 use crate::app::{App, CardsView, GRID_GAP};
 use crate::core::{CardView, State, now_ms};
+use crate::keys::{self, Action};
 use crate::theme;
 
 /// Room around the tiles for the selection ring, so the scroll viewport doesn't clip it.
@@ -49,7 +50,8 @@ fn estimated_height(markdown: &str, width: f32, font: TextStyle) -> f32 {
     lines * font.line_px() + paragraphs.len().saturating_sub(1) as f32 * font.line_px() * 0.6
 }
 
-fn markdown(src: &str, font: TextStyle, k: &Kit) -> El {
+/// Markdown set in `font`. The card's page and its tiles draw a side the same way.
+pub fn markdown(src: &str, font: TextStyle, k: &Kit) -> El {
     Markdown::new(src.to_owned()).render(&MarkdownStyle::from_kit(k).body_font(font).strong_weight(600.0))
 }
 
@@ -312,17 +314,37 @@ fn detail(s: &App, k: &Kit) -> El {
         return col().key("detail-none").grow(1.0).h_full().min_w(0.0);
     };
     let now = now_ms();
-    let id = c.card.id.clone();
-    let mut edit = Some(
-        IconButton::new(&icons::PENCIL)
-            .variant(IconButtonVariant::GhostMuted)
-            .control_size(ControlSize::Large)
-            .label("Edit card")
-            .help("Edit card")
-            .shortcut("Return")
-            .on_press(move |s: &mut App| s.edit_card(&id))
-            .build(k)
-            .key("edit"),
+    let (edit_id, history_id) = (c.card.id.clone(), c.card.id.clone());
+    // Beside the front, out of the way of the sides below: its history, and the editor.
+    let mut actions = Some(
+        row()
+            .key("actions")
+            .mt(-6.0)
+            .mr(-10.0)
+            .gap(2.0)
+            .center_y()
+            .child(
+                IconButton::new(&icons::CLOCK)
+                    .variant(IconButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Large)
+                    .label("Card history")
+                    .help("Card history")
+                    .shortcut(keys::hint(Action::History))
+                    .on_press(move |s: &mut App| s.open_history(&history_id))
+                    .build(k)
+                    .key("history"),
+            )
+            .child(
+                IconButton::new(&icons::PENCIL)
+                    .variant(IconButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Large)
+                    .label("Edit card")
+                    .help("Edit card")
+                    .shortcut("Return")
+                    .on_press(move |s: &mut App| s.edit_card(&edit_id))
+                    .build(k)
+                    .key("edit"),
+            ),
     );
     let mut sheet = col().key("sides").w_full();
     for (i, side) in c.sides.iter().enumerate() {
@@ -339,7 +361,7 @@ fn detail(s: &App, k: &Kit) -> El {
                 .gap(12.0)
                 .items_start()
                 .child(col().key("front-text").grow(1.0).min_w(0.0).child(side))
-                .child(el().key("edit-room").mt(-6.0).mr(-10.0).children(edit.take())),
+                .children(actions.take()),
             _ => col().key(format!("side-box-{i}")).w_full().px(theme::SIDE_X).child(side),
         });
     }

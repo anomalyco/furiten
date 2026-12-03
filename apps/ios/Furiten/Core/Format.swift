@@ -39,6 +39,45 @@ func untilShort(_ at: Int64, now: Int64 = nowMs()) -> String {
     return plural(d.n, d.unit)
 }
 
+/// "1 day", "4 days", "3 months": a length of time, rounded as `until` rounds.
+func span(_ ms: Int64) -> String {
+    let d = max(0, ms)
+    if d < hour { return "\(max(1, round(d, minute))) min" }
+    if d < day - hour / 2 { return plural(round(d, hour), "hour") }
+    if d < 60 * day { return plural(round(d, day), "day") }
+    return plural((d + 15 * day) / (30 * day), "month")
+}
+
+/// What a review scheduled, as its row says it: "next in 4 days", or "again at once" when the card came back at once.
+func nextIn(_ days: Int) -> String {
+    days <= 0 ? "again at once" : "next in \(plural(Int64(days), "day"))"
+}
+
+/// A card's current interval, from its schedule: "4 days" or "At once", or "—" when it's never been reviewed.
+func intervalOf(_ lastReview: Int64?, due: Int64) -> String {
+    guard let last = lastReview else { return "—" }
+    let interval = max(0, due - last)
+    return interval < minute ? "At once" : span(interval)
+}
+
+/// The share of a card's reviews that weren't lapses: "80%", or "—" when there are none.
+func retention(_ reps: Int, _ lapses: Int) -> String {
+    guard reps > 0 else { return "—" }
+    return "\(Int((Double(reps - lapses) / Double(reps) * 100).rounded()))%"
+}
+
+/// How long an answer took: "8 s", "1 min 12 s".
+func duration(_ ms: Int64) -> String {
+    let seconds = max(1, round(max(0, ms), 1000))
+    if seconds < 60 { return "\(seconds) s" }
+    return seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds / 60) min \(seconds % 60) s"
+}
+
+/// "1 Dec 2026 at 14:32": a day and time of day in the phone's own zone, as a review's row says when it happened.
+func dateTime(_ at: Int64) -> String {
+    Date(ms: at).formatted(.dateTime.day().month(.abbreviated).year().hour().minute())
+}
+
 func ago(_ at: Date, now: Date = .now) -> String {
     let ms = Int64(max(0, now.timeIntervalSince(at)) * 1000)
     if ms < minute { return "just now" }

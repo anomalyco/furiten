@@ -9,7 +9,7 @@ use rune::{
 use rune_kit::shell::Toolbar;
 use rune_kit::{Button, ButtonVariant, Combobox, ComboboxOption, ControlSize, Kit, Markdown, MarkdownStyle};
 
-use super::{editor, error_line, format, icons, toolbar};
+use super::{editor, error_line, format, icons};
 use crate::app::{ANSWERS, App, FLY_OFF, Leaving, Review};
 use crate::core::{CardView, now_ms};
 use crate::keys::{self, Action};
@@ -149,13 +149,24 @@ pub fn view(s: &App, r: &Review, k: &Kit, layer: &mut Vec<El>, cx: &mut Cx<App>)
         Some(id) => s.deck_name(id).to_string(),
         None => "Review".to_string(),
     };
-    let remaining = r.next.remaining;
-    let counts = match &r.cram {
+    let left = match &r.cram {
         Some(cram) => format!("{} left", cram.left()),
-        None => format::counts(remaining.due, remaining.new),
+        None => format::counts(r.next.remaining.due, r.next.remaining.new),
     };
-    let counts = text(counts).key("remaining").font(theme::COUNT).color(k.c.text_muted);
-    let mut tools = row().key("review-tools").gap(12.0).center_y().child(counts);
+    // The counts stack under the name, as on the web and iOS: how many are left, then how many were forgotten.
+    let mut status = row().key("review-status").gap(8.0).center_y();
+    status = status.child(text(left).key("remaining").font(theme::COUNT).color(k.c.text_muted));
+    if !r.forgotten.is_empty() {
+        status = status.child(
+            text(format!("{} forgotten", r.forgotten.len()))
+                .key("forgotten")
+                .font(theme::COUNT)
+                .color(k.alpha(k.c.danger.icon, 0.82)),
+        );
+    }
+    let title = text(title).key("title").font(k.ty.ui_medium).color(k.c.text_base).truncate();
+    let center = col().key("review-title").items_center().gap(2.0).child(title).child(status);
+    let mut tools = row().key("review-tools").gap(12.0).center_y();
     // The inbox is a place in the sidebar, not something to finish.
     if !r.inbox() {
         tools = tools.child(
@@ -168,7 +179,7 @@ pub fn view(s: &App, r: &Review, k: &Kit, layer: &mut Vec<El>, cx: &mut Cx<App>)
                 .key("end-review"),
         );
     }
-    let bar = toolbar(title).trailing(tools);
+    let bar = Toolbar::new().center(center).trailing(tools);
 
     // An answered card is still the one on screen while it flies off; the review has already moved on behind it.
     let showing = match &r.leaving {
@@ -181,7 +192,31 @@ pub fn view(s: &App, r: &Review, k: &Kit, layer: &mut Vec<El>, cx: &mut Cx<App>)
         (None, true) => all_caught_up(r, k),
         (None, false) => caught_up(s, r, k),
     };
+    let body = col().key("review-page").w_full().h_full().child(progress(r, k)).child(body);
     (body, bar)
+}
+
+/// The session's progress, under the toolbar: remembered cards in grey from the left, the cards still to do in the
+/// track between them, and those forgotten so far in red from the right, shrinking as they're remembered again.
+fn progress(r: &Review, k: &Kit) -> El {
+    let total = r.total();
+    if total == 0 {
+        return el().key("review-progress").w_full().h(0.0);
+    }
+    let remembered = r.remembered as f32 / total as f32;
+    let forgotten = r.forgotten.len().min(r.left() as usize) as f32 / total as f32;
+    row()
+        .key("review-progress")
+        .w_full()
+        .h(3.0)
+        .gap(0.0)
+        .clip_rounded(1.5)
+        .fill(k.c.layer_02)
+        .animate_changes()
+        .motion(Spring::new(0.22, 0.0))
+        .child(el().key("progress-remembered").w_frac(remembered).h_full().fill(k.c.text_muted))
+        .child(el().key("progress-left").grow(1.0).h_full())
+        .child(el().key("progress-forgotten").w_frac(forgotten).h_full().fill(k.alpha(k.c.danger.icon, 0.82)))
 }
 
 fn reviewing(s: &App, r: &Review, card: &CardView, shown: usize, k: &Kit, layer: &mut Vec<El>, cx: &mut Cx<App>) -> El {
@@ -279,7 +314,7 @@ fn reviewing(s: &App, r: &Review, card: &CardView, shown: usize, k: &Kit, layer:
         .scroll(ScrollSpec { stick_bottom: false })
         .scroll_edge_fade(16.0)
         .child(pad.child(stack));
-    let mut page = col().key("review").w_full().h_full().min_h(0.0).pb(24.0).gap(12.0).items_center().child(stage);
+    let mut page = col().key("review").w_full().grow(1.0).min_h(0.0).pb(24.0).gap(12.0).items_center().child(stage);
     if let Some(e) = &s.error {
         page = page.child(error_line(k, e));
     }
@@ -383,8 +418,9 @@ fn deck_picker(s: &App, r: &Review, deck: &str, k: &Kit, layer: &mut Vec<El>) ->
     row().key("deck-row").child(picker)
 }
 
-/// The card's deck as the picker's trigger has it, for a card on its way out, which can't be moved.
-fn deck_label(s: &App, deck: &str, k: &Kit) -> El {
+/// The card's deck as the picker's trigger has it, for a card on its way out, which can't be moved. The card's
+/// page says which deck it's from the same way.
+pub fn deck_label(s: &App, deck: &str, k: &Kit) -> El {
     row()
         .key("deck")
         .pl(4.0)
@@ -469,7 +505,8 @@ fn caught_up(s: &App, r: &Review, k: &Kit) -> El {
     col()
         .key("caught-up")
         .w_full()
-        .h_full()
+        .grow(1.0)
+        .min_h(0.0)
         .center()
         .gap(10.0)
         .px(32.0)
@@ -517,7 +554,8 @@ fn crammed(r: &Review, k: &Kit) -> El {
     col()
         .key("crammed")
         .w_full()
-        .h_full()
+        .grow(1.0)
+        .min_h(0.0)
         .center()
         .gap(10.0)
         .px(32.0)
@@ -542,7 +580,8 @@ fn all_caught_up(r: &Review, k: &Kit) -> El {
     col()
         .key("all-caught-up")
         .w_full()
-        .h_full()
+        .grow(1.0)
+        .min_h(0.0)
         .center()
         .gap(10.0)
         .px(32.0)

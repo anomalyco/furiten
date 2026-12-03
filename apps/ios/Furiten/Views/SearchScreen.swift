@@ -14,6 +14,8 @@ struct SearchScreen: View {
     @State private var editing: Editing?
     @State private var deleting: CardView?
     @State private var cramming: Cram?
+    /// The card whose history is open, as a sheet.
+    @State private var history: CardHistoryTarget?
     let close: () -> Void
 
     private var query: String { draft.trimmingCharacters(in: .whitespaces) }
@@ -45,6 +47,7 @@ struct SearchScreen: View {
                 if !active && query.isEmpty && cramming == nil && editing == nil { close() }
             }
             .cramSheet($cramming)
+            .cardHistorySheet($history)
             #if DEBUG
             .onAppear { if let query = Scripted.query { draft = query } }
             #endif
@@ -109,6 +112,9 @@ struct SearchScreen: View {
                                 Button { editing = .edit(card) } label: { Tile(card: card) }
                                     .buttonStyle(TileButtonStyle())
                                     .contextMenu {
+                                        Button("History", systemImage: "clock.arrow.circlepath") {
+                                            history = CardHistoryTarget(card: card)
+                                        }
                                         Button("Edit card", systemImage: "pencil") { editing = .edit(card) }
                                         Button("Delete card", systemImage: "trash", role: .destructive) { deleting = card }
                                     }

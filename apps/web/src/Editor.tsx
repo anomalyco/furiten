@@ -17,7 +17,7 @@ export type Editing = { kind: "new"; deck: string } | { kind: "edit"; card: Card
  * side, Backspace at the start of a side joins it to the one before, pasting splits on `---`, and lists continue on
  * Return. Markdown is styled in place as you write it. Tags are chips with suggestions from the library.
  */
-export function Editor(props: { editing: Editing; onClose: () => void }) {
+export function Editor(props: { editing: Editing; onClose: () => void; onHistory?: () => void }) {
   const app = useContext(AppContext);
   // The editor edits what it opened with; later changes to the card don't reset the form.
   const editing = untrack(() => snapshot(props.editing));
@@ -215,9 +215,23 @@ export function Editor(props: { editing: Editing; onClose: () => void }) {
               </button>
               <Show when={menuOpen()}>
                 <div class="menu" role="menu">
+                  <Show when={props.onHistory}>
+                    {(onHistory) => (
+                      <button
+                        role="menuitem"
+                        class="menu-item"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onHistory()();
+                        }}
+                      >
+                        <Icon name="clock" /> History
+                      </button>
+                    )}
+                  </Show>
                   <button
                     role="menuitem"
-                    class="menu-item"
+                    class="menu-item danger"
                     onClick={() => {
                       setMenuOpen(false);
                       setConfirming(true);
