@@ -7,6 +7,7 @@ struct FuritenApp: App {
     /// A pairing code from a `furiten://pair/…` link (the computer's QR code, scanned with the Camera app).
     @State private var link: Link?
     @AppStorage(Theme.key) private var theme = Theme.system
+    @AppStorage(Mode.key) private var mode = Mode.system
 
     var body: some Scene {
         WindowGroup {
@@ -25,7 +26,7 @@ struct FuritenApp: App {
                 }
                 .environment(library)
                 .environment(\.palette, theme.palette)
-                .preferredColorScheme(theme.scheme)
+                .preferredColorScheme(mode.scheme)
         }
     }
 

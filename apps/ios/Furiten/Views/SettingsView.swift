@@ -1,15 +1,13 @@
 import SwiftUI
 import VisionKit
 
-/// Settings: where this phone's library syncs. The library lives on the phone either way; pairing with your computer
-/// keeps it in step with your other devices.
+/// Settings: appearance and the review day, with syncing with your computer behind its own screen. The library lives
+/// on the phone either way; pairing with your computer keeps it in step with your other devices.
 struct SettingsView: View {
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
-    @AppStorage(Theme.key) private var theme = Theme.system
-    @State private var pairing = false
-    @State private var confirmDisconnect = false
+    @State private var path = NavigationPath()
 
     /// The hour the review day rolls over at: what the library says, 4am until it loads, sent back when it changes.
     private var rollover: Binding<Int> {
@@ -19,25 +17,25 @@ struct SettingsView: View {
         )
     }
 
+    private var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Group {
-                    if let sync = library.sync, sync.signedIn {
-                        syncing(sync)
-                    } else {
-                        notSyncing
+                    Section {
+                        NavigationLink(value: SettingsRoute.sync) {
+                            Label("Sync", systemImage: "laptopcomputer.and.iphone")
+                        }
+                    } footer: {
+                        syncDetail
                     }
                     Section {
-                        Picker("Theme", selection: $theme) {
-                            ForEach(Theme.allCases) { Text($0.name).tag($0) }
+                        NavigationLink(value: SettingsRoute.theme) {
+                            Label("Theme", systemImage: "paintpalette")
                         }
-                    } header: {
-                        Text("Appearance")
-                    } footer: {
-                        Text(theme == .furiten
-                             ? "Furiten’s own colours, as on the web, always dark."
-                             : "The system’s colours, light or dark as your phone is.")
                     }
                     Section {
                         Picker("Next day starts at", selection: rollover) {
@@ -45,54 +43,231 @@ struct SettingsView: View {
                                 Text(String(format: "%02d:00", hour)).tag(hour)
                             }
                         }
-                    } header: {
-                        Text("Review")
-                    } footer: {
-                        Text("The day’s due cards are all there from the hour you pick, and reviews before it count as the day before, so late-night studying stays yesterday’s.")
-                    }
-                    Section {
-                        LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                     }
                 }
                 .listRowBackground(palette.row)
             }
             .listBackground(palette.list)
+            .contentMargins(.top, 12, for: .scrollContent)
+            .safeAreaInset(edge: .bottom) {
+                Text("Version \(version)")
+                    .font(.footnote)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: SettingsRoute.self) { route in
+                switch route {
+                case .theme: ThemeView()
+                case .sync: SyncView()
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button(role: .close) { dismiss() } }
             }
-            .sheet(isPresented: $pairing) { PairView() }
-            .confirmationDialog(
-                "Stop syncing with your computer?",
-                isPresented: $confirmDisconnect, titleVisibility: .visible
-            ) {
-                Button("Disconnect", role: .destructive) {
-                    Task { await library.signOut() }
+        }
+        #if DEBUG
+        // `-screen sync` or `-screen theme` opens that screen in the stack, for screenshots of it as pushed from its
+        // row.
+        .onAppear {
+            if Scripted.screen == "theme" { path.append(SettingsRoute.theme) }
+            if Scripted.screen == "sync" { path.append(SettingsRoute.sync) }
+        }
+        #endif
+    }
+
+    /// The machine this phone syncs with, under the Sync row: its state and when it last synced, or none at all.
+    @ViewBuilder
+    private var syncDetail: some View {
+        if let sync = library.sync, sync.signedIn {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(sync.connected == true ? .green : .orange)
+                    .frame(width: 6, height: 6)
+                Text(sync.connected == true ? "Connected" : "Not connected")
+                if let last = sync.lastSync {
+                    Text("· synced \(ago(Date(ms: last)))")
                 }
-            } message: {
-                Text("Your decks stay on this phone. Pair again to sync them.")
             }
+        } else {
+            Text("Not paired with your computer.")
+        }
+    }
+}
+
+/// The settings screen's pushed pages, for stack navigation from its rows.
+private enum SettingsRoute: Hashable {
+    case theme
+    case sync
+}
+
+/// Theme: Mode (System, Light or Dark) and the palette (Furiten or System) side by side, over an example card, so both
+/// can be seen as they're picked. The app root applies them, so the page and the card change as a choice lands.
+struct ThemeView: View {
+    @Environment(\.palette) private var palette
+    @AppStorage(Mode.key) private var mode = Mode.system
+    @AppStorage(Theme.key) private var theme = Theme.system
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                choice("Mode", options: Mode.allCases, selection: $mode) { $0.name }
+                choice("Theme", options: Theme.allCases, selection: $theme) { $0.name }
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Preview").font(.headline)
+                    PreviewCard()
+                }
+            }
+            .frame(maxWidth: 620)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity)
+        }
+        .background(palette.page.ignoresSafeArea())
+        .navigationTitle("Theme")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func choice<Choice: Hashable>(
+        _ title: String, options: [Choice], selection: Binding<Choice>, name: @escaping (Choice) -> String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ChoiceRow(options: options, selection: selection, name: name)
+        }
+    }
+}
+
+/// A horizontal row of choices, one picked: a capsule track with the chosen one filled in the accent.
+private struct ChoiceRow<Choice: Hashable>: View {
+    @Environment(\.palette) private var palette
+    let options: [Choice]
+    @Binding var selection: Choice
+    let name: (Choice) -> String
+    @Namespace private var capsule
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options, id: \.self) { option in
+                let chosen = option == selection
+                Button {
+                    guard !chosen else { return }
+                    withAnimation(.smooth(duration: 0.22)) { selection = option }
+                } label: {
+                    Text(name(option))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(chosen ? palette.onAccent : Color.primary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .contentShape(.capsule)
+                        .background {
+                            if chosen {
+                                Capsule().fill(palette.accent).matchedGeometryEffect(id: "choice", in: capsule)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(palette.inset, in: .capsule)
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+/// The card a review deals, front and answer and tags, to show the theme's page, card, rule, accent and text together.
+private struct PreviewCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label { Text("Japanese / Vocabulary") } icon: { Image.icon("deck", size: 15) }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .labelIconToTitleSpacing(6)
+                .padding(.leading, 4)
+            VStack(alignment: .leading, spacing: 0) {
+                MarkdownView(text: "What does **旅** mean?")
+                    .font(.title2)
+                    .lineSpacing(4)
+                    .padding(.horizontal, 22)
+                    .padding(.top, 24)
+                SideRule()
+                MarkdownView(text: "A journey — as in **旅行**, travel.")
+                    .font(.title2)
+                    .lineSpacing(4)
+                    .padding(.horizontal, 22)
+                FlowLayout { ForEach(["vocab", "kanji"], id: \.self) { TagChip(tag: $0) } }
+                    .padding(.horizontal, 22)
+                    .padding(.top, 18)
+                Color.clear.frame(height: 22)
+            }
+            .clipShape(.rect(cornerRadius: 22, style: .continuous))
+            .cardSurface(radius: 22, raised: true)
+        }
+    }
+}
+
+/// Syncing with your computer: how the pair is doing, syncing now, unpairing, or pairing in the first place.
+struct SyncView: View {
+    @Environment(Library.self) private var library
+    @Environment(\.palette) private var palette
+    @State private var pairing = false
+    @State private var confirmDisconnect = false
+
+    var body: some View {
+        Form {
+            if let sync = library.sync, sync.signedIn {
+                syncing(sync)
+            } else {
+                notSyncing
+            }
+        }
+        .listBackground(palette.list)
+        .navigationTitle("Sync")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $pairing) { PairView() }
+        .confirmationDialog(
+            "Stop syncing with your computer?",
+            isPresented: $confirmDisconnect, titleVisibility: .visible
+        ) {
+            Button("Disconnect", role: .destructive) {
+                Task { await library.signOut() }
+            }
+        } message: {
+            Text("Your decks stay on this phone. Pair again to sync them.")
         }
     }
 
     private var notSyncing: some View {
         Group {
             Section {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(spacing: 12) {
+                    Image(systemName: "laptopcomputer.and.iphone")
+                        .font(.system(size: 30))
+                        .foregroundStyle(palette.accent)
+                        .frame(width: 72, height: 72)
+                        .background(palette.accent.quaternary, in: .rect(cornerRadius: 18))
                     Text("Your decks live on this phone, so reviewing and editing work anywhere, even offline. Pair it with Furiten on your computer to keep the two in step: they sync whenever both are online, on any network.")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
-                    Button { pairing = true } label: {
-                        Label("Pair with your computer", systemImage: "laptopcomputer.and.iphone")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
                 }
-                .padding(.vertical, 6)
-            } header: {
-                Text("Sync")
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .listRowBackground(Color.clear)
+                Button { pairing = true } label: {
+                    Label("Pair with your computer", systemImage: "laptopcomputer.and.iphone")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .listRowBackground(Color.clear)
             }
+            .listRowSeparator(.hidden)
         }
     }
 
@@ -110,15 +285,13 @@ struct SettingsView: View {
             }
             Button("Sync now") { Task { await library.syncNow() } }
             Button("Disconnect", role: .destructive) { confirmDisconnect = true }
-        } header: {
-            Text("Sync")
         } footer: {
             Text("This phone keeps its own copy of your decks and syncs with Furiten on your computer whenever both are online. Changes made offline sync later.")
         }
     }
 }
 
-/// Pairing with a computer: scan the code in Furiten's Settings there (or from `furiten host pair`), or paste it.
+/// Pairing with a computer: scan the code in Furiten’s Settings there (or from `furiten host pair`), or paste it.
 struct PairView: View {
     @Environment(Library.self) private var library
     @Environment(\.dismiss) private var dismiss
@@ -244,7 +417,7 @@ struct PairView: View {
     }
 }
 
-/// The camera, looking for the pairing code in the computer's Settings.
+/// The camera, looking for the pairing code in the computer’s Settings.
 struct QRScanner: UIViewControllerRepresentable {
     let found: (String) -> Void
 

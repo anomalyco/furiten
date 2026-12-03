@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// How the app looks, chosen in Settings. System is the system's own look, light or dark as the phone is. Furiten is the
-/// web app's palette (always dark, OpenCode's greys, its accent and answer colours), with the system accent kept only
-/// where the system draws it (Liquid Glass buttons and controls).
+/// The palette chosen in Settings → Theme. Furiten is the web app's own look, light or dark as Mode says; System is the
+/// phone's own, which follows Mode too.
 enum Theme: String, CaseIterable, Identifiable {
-    case system
     case furiten
+    case system
 
     /// Where the choice is kept, in `UserDefaults`.
     static let key = "theme"
@@ -14,14 +13,47 @@ enum Theme: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .system: "System"
         case .furiten: "Furiten"
+        case .system: "System"
         }
     }
 
-    var scheme: ColorScheme? { self == .furiten ? .dark : nil }
+    var palette: Palette {
+        switch self {
+        case .furiten: .furiten
+        case .system: .system
+        }
+    }
+}
 
-    var palette: Palette { self == .furiten ? .furiten : .system }
+/// Light, dark, or the phone's own setting, chosen in Settings → Theme: what the system look and the Furiten palette
+/// both follow.
+enum Mode: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    /// Where the choice is kept, in `UserDefaults`.
+    static let key = "mode"
+
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+
+    /// The scheme to ask for; nil follows the phone.
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
 }
 
 /// The colours the screens paint with. Lists and forms keep the system's own backgrounds where these are nil.
@@ -57,17 +89,31 @@ struct Palette {
         rule: Color(.separator), accent: .accentColor, onAccent: .white, icon: .accentColor, forgot: .red, remembered: .green, list: nil,
         sidebar: nil, row: nil)
 
-    /// The web app's colours (apps/web/src/styles.css, from OpenCode's dark theme): the page is `--page`, cards and rows
-    /// `--layer-1`, code `--layer-2`, the sidebar `--surface`, the accent `--accent` (the desktop's too) and the sidebar's
-    /// icons the desktop's `icon-muted`.
+    /// The web app's colours (apps/web/src/styles.css, from OpenCode's theme): the page is `--page`, cards and rows
+    /// `--layer-1`, code `--layer-2`, the sidebar `--surface`, the accent `--accent` (the desktop's too) and the
+    /// sidebar's icons `--icon-muted`, with the light theme's mapping (a white page, the blue text accent) as its
+    /// light values. Light and dark resolve with the interface, so Mode applies without this knowing it.
     static let furiten = Palette(
-        page: Color(hex: 0x161616), card: Color(hex: 0x242424), inset: Color(hex: 0x2E2E2E), rule: .white.opacity(0.1),
-        accent: Color(hex: 0xA2BCFF), onAccent: Color(hex: 0x161616), icon: Color(hex: 0x808080), forgot: Color(hex: 0xF17471), remembered: Color(hex: 0x6BD586), list: Color(hex: 0x161616),
-        sidebar: Color(hex: 0x080808), row: Color(hex: 0x242424))
+        page: adaptive(light: 0xFFFFFF, dark: 0x161616), card: adaptive(light: 0xFAFAFA, dark: 0x242424),
+        inset: adaptive(light: 0xF2F2F2, dark: 0x2E2E2E),
+        rule: adaptive(light: UIColor.black.withAlphaComponent(0.1), dark: UIColor.white.withAlphaComponent(0.1)),
+        accent: adaptive(light: 0x3B5CF6, dark: 0xA2BCFF), onAccent: adaptive(light: 0xFFFFFF, dark: 0x161616),
+        icon: adaptive(light: 0x808080, dark: 0x808080), forgot: adaptive(light: 0xB82D35, dark: 0xF17471),
+        remembered: adaptive(light: 0x198B43, dark: 0x6BD586), list: adaptive(light: 0xFFFFFF, dark: 0x161616),
+        sidebar: adaptive(light: 0xFAFAFA, dark: 0x080808), row: adaptive(light: 0xFAFAFA, dark: 0x242424))
 
     /// The colour as it is at the base interface level, still following light and dark.
     private static func base(_ color: UIColor) -> UIColor {
         UIColor { traits in color.resolvedColor(with: traits.modifyingTraits { $0.userInterfaceLevel = .base }) }
+    }
+
+    /// A colour that follows the interface, like the system's own: the light value in light mode, the dark one in dark.
+    private static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        adaptive(light: UIColor(hex: light), dark: UIColor(hex: dark))
+    }
+
+    private static func adaptive(light: UIColor, dark: UIColor) -> Color {
+        Color(UIColor { traits in traits.userInterfaceStyle == .dark ? dark : light })
     }
 }
 
@@ -94,9 +140,10 @@ private struct ListBackground: ViewModifier {
     }
 }
 
-private extension Color {
-    init(hex: UInt32) {
+private extension UIColor {
+    convenience init(hex: UInt32) {
         self.init(
-            red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+            red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1)
     }
 }
