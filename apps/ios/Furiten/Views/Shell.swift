@@ -359,14 +359,18 @@ private struct DeckList: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
+            // The shared line icons leave a margin inside their 20-point box, so at 24 they read like the system's
+            // symbols in the bar's glass buttons.
             ToolbarItem(placement: .bottomBar) { settingsButton }
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
-                Button(action: search) { Label("Search", image: "search") }
+                Button(action: search) { Image.icon("search", size: 24) }
+                    .accessibilityLabel("Search")
             }
             ToolbarSpacer(.fixed, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
-                Button(action: newDeck) { Label("New deck", image: "plus") }
+                Button(action: newDeck) { Image.icon("plus", size: 24) }
+                    .accessibilityLabel("New deck")
             }
         }
         .alert("New deck", isPresented: $naming) {
@@ -387,8 +391,8 @@ private struct DeckList: View {
     /// Settings in the bottom bar, with the sync dot on its corner.
     private var settingsButton: some View {
         Button { settings = true } label: {
-            Image("settings")
-                .overlay(alignment: .topTrailing) { SyncDot(sync: library.sync).offset(x: 3, y: -2) }
+            Image.icon("settings", size: 24)
+                .overlay(alignment: .topTrailing) { SyncDot(sync: library.sync).offset(x: 1, y: -1) }
         }
         .accessibilityLabel("Settings")
     }
