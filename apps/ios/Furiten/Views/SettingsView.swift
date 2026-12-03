@@ -33,8 +33,8 @@ struct SettingsView: View {
                         syncDetail
                     }
                     Section {
-                        NavigationLink(value: SettingsRoute.theme) {
-                            Label("Theme", systemImage: "paintpalette")
+                        NavigationLink(value: SettingsRoute.appearance) {
+                            Label("Appearance", systemImage: "circle.lefthalf.filled")
                         }
                     }
                     Section {
@@ -60,7 +60,7 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: SettingsRoute.self) { route in
                 switch route {
-                case .theme: ThemeView()
+                case .appearance: AppearanceView()
                 case .sync: SyncView()
                 }
             }
@@ -69,10 +69,10 @@ struct SettingsView: View {
             }
         }
         #if DEBUG
-        // `-screen sync` or `-screen theme` opens that screen in the stack, for screenshots of it as pushed from its
-        // row.
+        // `-screen sync` or `-screen appearance` opens that screen in the stack, for screenshots of it as pushed
+        // from its row.
         .onAppear {
-            if Scripted.screen == "theme" { path.append(SettingsRoute.theme) }
+            if Scripted.screen == "appearance" { path.append(SettingsRoute.appearance) }
             if Scripted.screen == "sync" { path.append(SettingsRoute.sync) }
         }
         #endif
@@ -99,26 +99,23 @@ struct SettingsView: View {
 
 /// The settings screen's pushed pages, for stack navigation from its rows.
 private enum SettingsRoute: Hashable {
-    case theme
+    case appearance
     case sync
 }
 
-/// Theme: Mode (System, Light or Dark) and the palette (Furiten or System) side by side, over an example card, so both
-/// can be seen as they're picked. The app root applies them, so the page and the card change as a choice lands.
-struct ThemeView: View {
+/// Appearance: Mode (System, Light or Dark) and the palette (Furiten or System) side by side, over an example card, so
+/// both can be seen as they're picked. The app root applies them, so the page and the card change as a choice lands.
+struct AppearanceView: View {
     @Environment(\.palette) private var palette
     @AppStorage(Mode.key) private var mode = Mode.system
     @AppStorage(Theme.key) private var theme = Theme.system
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 16) {
                 choice("Mode", options: Mode.allCases, selection: $mode) { $0.name }
                 choice("Theme", options: Theme.allCases, selection: $theme) { $0.name }
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Preview").font(.headline)
-                    PreviewCard()
-                }
+                PreviewCard().padding(.top, 12)
             }
             .frame(maxWidth: 620)
             .padding(.horizontal, 16)
@@ -126,7 +123,7 @@ struct ThemeView: View {
             .frame(maxWidth: .infinity)
         }
         .background(palette.page.ignoresSafeArea())
-        .navigationTitle("Theme")
+        .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -142,40 +139,19 @@ struct ThemeView: View {
     }
 }
 
-/// A horizontal row of choices, one picked: a capsule track with the chosen one filled in the accent.
+/// A horizontal row of choices, one picked: the system's segmented control, which is Liquid Glass and follows the
+/// light and dark Mode asks for.
 private struct ChoiceRow<Choice: Hashable>: View {
-    @Environment(\.palette) private var palette
     let options: [Choice]
     @Binding var selection: Choice
     let name: (Choice) -> String
-    @Namespace private var capsule
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(options, id: \.self) { option in
-                let chosen = option == selection
-                Button {
-                    guard !chosen else { return }
-                    withAnimation(.smooth(duration: 0.22)) { selection = option }
-                } label: {
-                    Text(name(option))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(chosen ? palette.onAccent : Color.primary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .contentShape(.capsule)
-                        .background {
-                            if chosen {
-                                Capsule().fill(palette.accent).matchedGeometryEffect(id: "choice", in: capsule)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(chosen ? .isSelected : [])
-            }
+        Picker("", selection: $selection) {
+            ForEach(options, id: \.self) { Text(name($0)).tag($0) }
         }
-        .padding(4)
-        .background(palette.inset, in: .capsule)
+        .pickerStyle(.segmented)
+        .labelsHidden()
         .sensoryFeedback(.selection, trigger: selection)
     }
 }

@@ -56,7 +56,7 @@ struct Shell: View {
             switch Scripted.screen {
             case nil, "inbox": break
             case "decks": drawer = true
-            case "settings": settings = true
+            case "settings", "appearance", "sync": settings = true
             case "search": searching = true
             case "tag": selection = Scripted.tag.map(SidebarItem.tag)
             default: selection = library.deckId.map(SidebarItem.deck)

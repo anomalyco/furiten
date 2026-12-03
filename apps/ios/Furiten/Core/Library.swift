@@ -324,8 +324,8 @@ func deckPath(_ decks: [DeckSummary], _ id: String) -> String {
 #if DEBUG
 /// Launch arguments for scripted runs (`apps/ios/scripts/simulate.sh`).
 enum Scripted {
-    /// `-screen inbox|decks|settings|search|deck|new|editor|cram|tag` opens that screen; the deck's screens once it has
-    /// loaded. With none, or `inbox`, the app opens on Review.
+    /// `-screen inbox|decks|settings|appearance|sync|search|deck|new|editor|cram|tag` opens that screen; the deck's
+    /// screens once it has loaded. With none, or `inbox`, the app opens on Review.
     static var screen: String? { UserDefaults.standard.string(forKey: "screen") }
     /// `-tag <tag>` is the tag `-screen tag` opens.
     static var tag: String? { UserDefaults.standard.string(forKey: "tag") }
