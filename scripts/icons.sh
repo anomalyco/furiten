@@ -32,16 +32,27 @@ macos_svg() { # <svg> <out.svg>
 }
 
 # Square to the edges, for platforms that round the corners themselves (iOS, Safari's home screen icon).
-sed 's/<rect width="512" height="512" rx="112"/<rect width="512" height="512"/' "$src" >"$tmp/square.svg"
+square() { # <svg> <out.svg>
+  sed 's/<rect width="512" height="512" rx="112"/<rect width="512" height="512"/' "$1" >"$2"
+}
+square "$src" "$tmp/square.svg"
+square "$dev_src" "$tmp/square-dev.svg"
 macos_svg "$src" "$tmp/macos.svg"
 macos_svg "$dev_src" "$tmp/macos-dev.svg"
 
-ios=apps/ios/Furiten/Assets.xcassets/AppIcon.appiconset
-mkdir -p "$ios" apps/desktop/assets
-render "$tmp/square.svg" 1024 "$tmp/ios.png"
-# The App Store refuses an iOS icon with an alpha channel.
-sips -s format jpeg -s formatOptions best "$tmp/ios.png" --out "$tmp/ios.jpg" >/dev/null
-sips -s format png "$tmp/ios.jpg" --out "$ios/icon.png" >/dev/null
+# iOS builds from your machine (Debug) carry the blueprint icon, TestFlight and App Store builds (Release) the real
+# one: project.yml points the Debug configuration's ASSETCATALOG_COMPILER_APPICON_NAME at AppIconDev.
+ios_icon() { # <square.svg> <appiconset>
+  mkdir -p "$2"
+  render "$1" 1024 "$tmp/ios.png"
+  # The App Store refuses an iOS icon with an alpha channel.
+  sips -s format jpeg -s formatOptions best "$tmp/ios.png" --out "$tmp/ios.jpg" >/dev/null
+  sips -s format png "$tmp/ios.jpg" --out "$2/icon.png" >/dev/null
+}
+assets=apps/ios/Furiten/Assets.xcassets
+mkdir -p "$assets/AppIconDev.appiconset" apps/desktop/assets
+ios_icon "$tmp/square.svg" "$assets/AppIcon.appiconset"
+ios_icon "$tmp/square-dev.svg" "$assets/AppIconDev.appiconset"
 render "$tmp/macos.svg" 1024 apps/desktop/assets/icon.png
 render "$tmp/macos-dev.svg" 1024 apps/desktop/assets/icon-dev.png
 render "$tmp/square.svg" 180 apps/web/public/apple-touch-icon.png
