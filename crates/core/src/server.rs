@@ -483,6 +483,7 @@ impl Core {
             "decks.list" => to_value(self.store().decks()?),
             "cards.list" => to_value(self.store().cards(&parse(params)?)?),
             "cards.get" => to_value(self.store().card(&parse::<IdParams>(params)?.id)?),
+            "cards.history" => to_value(self.store().history(&parse::<IdParams>(params)?.id)?),
             "tags.list" => to_value(self.store().tags(parse::<DeckFilter>(params)?.deck_id.as_deref())?),
             "review.next" => to_value(self.store().next_review(parse::<DeckFilter>(params)?.deck_id.as_deref())?),
             "stats" => to_value(self.store().stats(parse::<DeckFilter>(params)?.deck_id.as_deref())?),

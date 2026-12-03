@@ -1,5 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { ago, counts, plain, until, untilShort } from "../src/format.ts";
+import {
+  ago,
+  counts,
+  date,
+  dateTime,
+  duration,
+  intervalOf,
+  nextIn,
+  plain,
+  retention,
+  span,
+  until,
+  untilShort,
+} from "../src/format.ts";
 import { joinSides, onReturn, pasteSides, splitSides } from "../src/sides.ts";
 import { deckTree } from "../src/state.ts";
 import type { DeckSummary } from "../src/types.ts";
@@ -32,6 +45,36 @@ describe("format, worded as on the desktop", () => {
 
   test("plain", () => {
     expect(plain("# **Bold** and `code`\n- item")).toBe("Bold and code item");
+  });
+
+  test("the history's dates, intervals and retention", () => {
+    // Local time, so the wording holds in whatever zone the tests run in.
+    const at = new Date(2026, 11, 1, 14, 5).getTime();
+    expect(date(at)).toBe("1 Dec 2026");
+    expect(dateTime(at)).toBe("1 Dec 2026 at 14:05");
+    expect(dateTime(new Date(2026, 0, 9, 9, 0).getTime())).toBe("9 Jan 2026 at 09:00");
+
+    expect(span(DAY)).toBe("1 day");
+    expect(span(4 * DAY)).toBe("4 days");
+    expect(span(3 * HOUR)).toBe("3 hours");
+    expect(span(90 * DAY)).toBe("3 months");
+
+    expect(nextIn(0)).toBe("again at once");
+    expect(nextIn(1)).toBe("next in 1 day");
+    expect(nextIn(4)).toBe("next in 4 days");
+
+    expect(intervalOf(null, at)).toBe("—");
+    expect(intervalOf(at, at)).toBe("At once");
+    expect(intervalOf(at, at + 4 * DAY)).toBe("4 days");
+
+    expect(retention(0, 0)).toBe("—");
+    expect(retention(10, 0)).toBe("100%");
+    expect(retention(10, 2)).toBe("80%");
+    expect(retention(3, 1)).toBe("67%");
+
+    expect(duration(8_400)).toBe("8 s");
+    expect(duration(60_000)).toBe("1 min");
+    expect(duration(72_000)).toBe("1 min 12 s");
   });
 });
 

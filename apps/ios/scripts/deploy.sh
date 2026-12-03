@@ -6,7 +6,7 @@
 set -eu
 
 ios="$(cd "$(dirname "$0")/.." && pwd)"
-bundle=co.anomaly.furiten
+bundle=anomaly.furiten.mobile
 build="$ios/build/xcode"
 
 device="${1:-${FURITEN_DEVICE:-}}"

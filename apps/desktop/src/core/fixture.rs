@@ -230,6 +230,87 @@ impl Fixture {
         self.cards.iter().find(|c| c.card.id == id).cloned().ok_or_else(|| format!("card {id} not found"))
     }
 
+    /// A made-up history: the reviews a card with this schedule would have had, newest first. The fixture never
+    /// schedules (it keeps no reviews), so they're derived from the schedule it holds, for screenshots and tests, and
+    /// fold the way the core's do: a forgotten review comes back at once, in relearning; a remembered one waits a
+    /// little longer each time; and the newest review leaves the card exactly as the fixture has it.
+    pub fn history(&self, id: &str) -> Result<CardHistory, String> {
+        let card = self.card(id)?;
+        let s = card.schedule;
+        let mut reviews: Vec<ReviewView> = Vec::new();
+        if let Some(last) = s.last_review {
+            let n = s.reps.max(1) as usize;
+            let final_days = ((s.due - last) / DAY).max(0);
+            // The card is in review now, so it was remembered last: the lapses sit among the reviews before it, each
+            // one leaving it due at once, in relearning.
+            let lapses = (s.lapses as usize).min(n.saturating_sub(2));
+            let lapsed = |i: usize| i > 0 && i <= lapses;
+            // The wait each remembered review scheduled: the newest exactly the one the card is serving now, shorter
+            // going back, and never less than a day.
+            let mut days = vec![0i64; n];
+            let mut newer: Option<i64> = None;
+            for i in (0..n).rev() {
+                if lapsed(i) {
+                    continue;
+                }
+                days[i] = match newer {
+                    None => final_days,
+                    Some(next) => ((next * 3 + 2) / 5).clamp(1, next.saturating_sub(1).max(1)),
+                };
+                newer = Some(days[i]);
+            }
+            // Review times: the wait the review scheduled until the next one, or ten minutes when it came back at once.
+            let mut at = vec![last; n];
+            for i in (0..n.saturating_sub(1)).rev() {
+                at[i] = at[i + 1] - if lapsed(i) { 10 * MIN } else { days[i] * DAY };
+            }
+            let mut lapses_so_far = 0;
+            for (i, reviewed_at) in at.iter().copied().enumerate() {
+                let remembered = !lapsed(i);
+                if !remembered {
+                    lapses_so_far += 1;
+                }
+                let interval_days = days[i];
+                reviews.push(ReviewView {
+                    review: Review {
+                        id: format!("{id}-{i}"),
+                        card_id: card.card.id.clone(),
+                        rating: if remembered { 3 } else { 1 },
+                        reviewed_at,
+                        duration_ms: Some(1_200 + 700 * i as i64),
+                    },
+                    remembered,
+                    interval_days,
+                    schedule: Schedule {
+                        // A forgotten card is in learning from new, relearning once it has been in review.
+                        state: if remembered {
+                            State::Review
+                        } else if i == 0 {
+                            State::Learning
+                        } else {
+                            State::Relearning
+                        },
+                        // Forgetting makes the card due at once; remembering schedules the interval it picked.
+                        due: reviewed_at + interval_days * DAY,
+                        stability: s.stability,
+                        difficulty: s.difficulty,
+                        reps: (i + 1) as u32,
+                        lapses: lapses_so_far,
+                        last_review: Some(reviewed_at),
+                    },
+                });
+            }
+            // The card's own schedule is where its newest review left it (set by hand, so its calendar day can run a
+            // little past a whole interval).
+            if let Some(newest) = reviews.last_mut() {
+                newest.schedule = s;
+                newest.interval_days = final_days;
+            }
+            reviews.reverse();
+        }
+        Ok(CardHistory { card, reviews })
+    }
+
     /// As the core lists them: those on cards in `deck_id` or its subdecks first, then the rest, each part the most
     /// recently used (by the latest `updated_at` among their cards) first.
     pub fn tags(&self, deck_id: &str) -> Vec<TagSummary> {

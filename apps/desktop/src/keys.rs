@@ -11,6 +11,7 @@ pub enum Action {
     Settings,
     ToggleSidebar,
     Shortcuts,
+    History,
     Close,
 
     Advance,
@@ -113,6 +114,7 @@ pub const SECTIONS: &[Section] = &[
             bind(Action::NewCard, "New card", &[cmd(ch('n'))]),
             bind(Action::Settings, "Settings and sync", &[cmd(ch(','))]),
             bind(Action::ToggleSidebar, "Show or hide the sidebar", &[cmd(ch('\\')), shift(cmd(ch('b')))]),
+            bind(Action::History, "The card's history", &[cmd(ch('y'))]),
             bind(Action::Shortcuts, "Keyboard shortcuts", &[ch('?')]),
             bind(Action::Close, "Close settings or this panel", &[ESC]),
         ],
@@ -296,6 +298,8 @@ mod tests {
         assert!(pressed(&ev(Key::Command('b'), Mods { shift: true, ..cmd }), Action::ToggleSidebar));
         assert!(!pressed(&ev(Key::Command('b'), cmd), Action::ToggleSidebar), "⌘B is Bold");
         assert!(pressed(&ev(Key::Command('b'), cmd), Action::Bold));
+        assert!(pressed(&ev(Key::Command('y'), cmd), Action::History));
+        assert!(!pressed(&ev(Key::Command('y'), NONE), Action::History), "Y alone is no shortcut");
         assert!(pressed(&ev(Key::Enter, cmd), Action::Save));
         assert!(!pressed(&ev(Key::Enter, NONE), Action::Save));
         assert!(!pressed(&ev(text("n"), NONE), Action::NewCard));

@@ -12,6 +12,8 @@ struct TagScreen: View {
     @State private var search = ""
     @State private var editing: Editing?
     @State private var cramming: Cram?
+    /// The card whose history is open, as a sheet.
+    @State private var history: CardHistoryTarget?
     /// The card open beside the list in the column view, on iPad.
     @State private var selected: String?
 
@@ -48,6 +50,7 @@ struct TagScreen: View {
             }
             .sheet(item: $editing) { CardEditor(editing: $0) }
             .cramSheet($cramming)
+            .cardHistorySheet($history)
             .task(id: draft) {
                 try? await Task.sleep(for: .milliseconds(150))
                 if !Task.isCancelled { search = draft }
@@ -70,7 +73,9 @@ struct TagScreen: View {
             if cards.isEmpty {
                 ScrollView { empty.padding(.top, 48) }
             } else {
-                CardList(cards: cards, layout: library.layout(tagKey(tag)), selected: $selected, editing: $editing)
+                CardList(
+                    cards: cards, layout: library.layout(tagKey(tag)), selected: $selected, editing: $editing,
+                    history: $history)
             }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

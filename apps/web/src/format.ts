@@ -50,6 +50,50 @@ export function counts(due: number, fresh: number): string {
   return `${due} due · ${fresh} new`;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** "1 Dec 2026": a date in the reader's own zone, as a card's history says it. */
+export function date(at: number): string {
+  const d = new Date(at);
+  return `${d.getDate()} ${MONTHS[d.getMonth()] ?? ""} ${d.getFullYear()}`;
+}
+
+/** "1 Dec 2026 at 14:32": a date and time of day in the reader's own zone. */
+export function dateTime(at: number): string {
+  const d = new Date(at);
+  return `${date(at)} at ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/** "1 day", "4 days", "3 months": a length of time, rounded as `until` rounds. */
+export function span(ms: number): string {
+  const d = distance(ms);
+  return d === "tomorrow" ? "1 day" : plural(d.n, d.unit);
+}
+
+/** What a review scheduled, as its row says it: "next in 4 days", or "again at once" when it came back straight away. */
+export const nextIn = (days: number) => (days <= 0 ? "again at once" : `next in ${span(days * DAY)}`);
+
+/** A card's current interval, from its schedule: "4 days" or "At once", or "—" when it's never been reviewed. */
+export function intervalOf(lastReview: number | null, due: number): string {
+  if (lastReview === null) return "—";
+  return due - lastReview < MINUTE ? "At once" : span(due - lastReview);
+}
+
+/** The share of a card's reviews that weren't lapses: "80%", or "—" when there are none. */
+export function retention(reps: number, lapses: number): string {
+  if (reps <= 0) return "—";
+  return `${Math.round(((reps - lapses) / reps) * 100)}%`;
+}
+
+/** How long an answer took: "8 s", "1 min 12 s". */
+export function duration(ms: number): string {
+  const s = Math.max(1, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  return s % 60 === 0 ? `${m} min` : `${m} min ${s % 60} s`;
+}
+
 export const hiddenSides = (n: number) => plural(n, "side");
 export const reviews = (n: number) => plural(n, "review");
 export const lapses = (n: number) => plural(n, "lapse");

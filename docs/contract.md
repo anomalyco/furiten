@@ -162,6 +162,7 @@ store, or the hub's.
 | GET | `/v1/cards` | `?deck_id&q&tag&due=true&limit=50&offset&sort=created&desc=true&seed` | `{ cards: CardView[] }` |
 | POST | `/v1/cards` | `{ deck_id, content, tags? }` or `{ cards: [...] }` | `CardView` or `{ cards: CardView[] }` |
 | GET | `/v1/cards/:id` | | `CardView` |
+| GET | `/v1/cards/:id/reviews` | | `CardHistory`: the card and its reviews, newest first |
 | PATCH | `/v1/cards/:id` | `{ content?, tags?, deck_id? }` | `CardView` |
 | DELETE | `/v1/cards/:id` | | `{ ok: true }` |
 | GET | `/v1/review/next` | `?deck_id` | `{ card: CardView \| null, remaining: { due, new } }` |
@@ -175,7 +176,17 @@ store, or the hub's.
 ```
 DeckSummary = Deck & { cards: number, due: number, new: number }
 CardView    = Card & { sides: string[], schedule: Schedule }
+CardHistory = { card: CardView, reviews: ReviewView[] }
+ReviewView  = Review & { remembered: bool, interval_days: number, schedule: Schedule }
 ```
+
+A card's history is its reviews newest first, each with the schedule that review produced: `schedule` is the card's
+schedule right after it, so the newest review's is the card's own `card.schedule` (folding the reviews in
+`(reviewed_at, id)` order gives the same result, see Scheduling). `remembered` is the answer: every grade but
+forgot counts as one, so old `hard` and `easy` reviews read as remembered. `interval_days` is the whole days from
+the review to that `due`: the interval FSRS picked when the card went to `review`, and `0` when it came back at
+once (forgotten, or still learning). A card that was never reviewed has none, and the card's own schedule says what's
+next. `furiten history <id>` prints the same, and `--json` gives this JSON.
 
 `q` matches card content case-insensitively. Deleted entities never appear outside `/v1/sync`. A `deck_id` filter
 (cards, review, stats) covers the deck and its subdecks, and a `DeckSummary`'s counts include its subdecks. `due`
@@ -245,6 +256,7 @@ write, including writes arriving through sync, so clients refetch.
 | `decks.list` | | `DeckSummary[]` |
 | `decks.create` / `decks.update` / `decks.delete` | as the HTTP bodies, plus `id` for update/delete | as HTTP |
 | `cards.list` / `cards.get` / `cards.create` / `cards.update` / `cards.delete` | as HTTP | as HTTP |
+| `cards.history` | `{ id }` | `CardHistory`, as `GET /v1/cards/:id/reviews` |
 | `tags.list` | `{ deck_id? }` | `TagSummary[]`, every tag on a live card, the most recently used first (ties by tag); with `deck_id`, the tags on cards in that deck or its subdecks come first, then the rest |
 | `review.next` | `{ deck_id? }` | as `GET /v1/review/next` |
 | `review.answer` | `{ card_id, remembered: bool, duration_ms? }` | `CardView` |
@@ -321,8 +333,9 @@ DeviceInfo = { id, name, added_at, connected: bool, last_sync: ms | null }
   same), so a phone's camera opens the app to pair.
 
 **Mobile.** iOS and Android link the core in (`crates/ffi`, C ABI in `crates/ffi/include/furiten.h`) and host it in
-the app process with no socket: `furiten_request` takes one request line and returns its reply line, and the
-`on_change` callback stands in for the `changed` event. The home is the app container's Application Support
+the app process with no socket: `furiten_request` takes one request line and returns its reply line,
+`furiten_card_history` is `cards.history` with the reply unwrapped (a card's page), and the `on_change` callback
+stands in for the `changed` event. The home is the app container's Application Support
 `Furiten` directory. `shutdown` is `unsupported` (the app closes the core with `furiten_close`), and so is `app.open`.
 The phone's library is its own: it works offline, and syncs with a hosting desktop or a `furiten-hub` (paired with
 `sync.login { hub }`). The app asks for a sync

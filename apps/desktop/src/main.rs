@@ -58,6 +58,10 @@ fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return false;
     }
+    // ⌘Y: the page of the card on screen — in the deck, under review or in the editor — or back from it.
+    if pressed(ev, Action::History) && s.toggle_history() {
+        return true;
+    }
     if (pressed(ev, Action::ToggleSidebar) || shell::is_sidebar_toggle(ev)) && !s.first_run {
         s.sidebar.toggle();
         return true;
@@ -76,6 +80,9 @@ fn on_key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if pressed(ev, Action::Shortcuts) {
         s.shortcuts = true;
         return true;
+    }
+    if s.history.is_some() {
+        return ui::history_key(s, ev, tx);
     }
     if s.review.is_some() {
         return ui::review_key(s, ev, tx);
@@ -204,6 +211,20 @@ const SCENES: &[Scene] = &[
         s.move_selection(0, 1);
         s.move_selection(0, 1);
     }),
+    ("history", |s| {
+        s.with_core(Core::fixtures(Fixtures::LivedIn));
+        select(s, "Spanish");
+        // A card with a lapse in its past, so remembered and forgot both show.
+        if let Some(card) = s.cards.iter().find(|c| c.card.content.contains("el desayuno")) {
+            let id = card.card.id.clone();
+            s.open_history(&id);
+        }
+    }),
+    ("history-new", |s| {
+        s.with_core(Core::fixtures(Fixtures::FirstRun));
+        s.move_selection(0, 0);
+        history(s);
+    }),
     ("view-menu", |s| {
         s.with_core(Core::fixtures(Fixtures::LivedIn));
         select(s, "Spanish");
@@ -260,6 +281,13 @@ const SCENES: &[Scene] = &[
         s.open_settings();
     }),
 ];
+
+/// The card on screen's page, for the scenes (`⌘Y` does the same in the app).
+fn history(s: &mut App) {
+    if let Some(id) = s.current().map(|c| c.card.id.clone()) {
+        s.open_history(&id);
+    }
+}
 
 fn select(s: &mut App, name: &str) {
     let id = s.decks.iter().find(|d| d.deck.name == name).map(|d| d.deck.id.clone());

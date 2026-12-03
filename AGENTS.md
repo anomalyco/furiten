@@ -48,8 +48,11 @@ API.
   (`apps/desktop/src/updater`, the same client as Hex's: it polls the channel's manifest, checks each download's size
   and SHA-256, verifies the unpacked app against `apps/desktop/assets/update-requirement.txt`, and swaps the bundle in
   at restart or quit; the registry entry lives in `anomalyco/release`). Local builds never update.
+- `apps/ios/scripts/testflight.sh` archives the iOS app and uploads it to TestFlight (build number defaults to the UTC
+  time; the App Store Connect record is `anomaly.furiten.mobile`, under Anomaly's team). It signs with the "Furiten
+  Release" API key in `~/.appstoreconnect/private_keys`.
 - `apps/ios/scripts/deploy.sh [device]` builds the iOS app and installs it on a paired iPhone (Wi-Fi is fine).
-  `apps/ios/scripts/simulate.sh [-pair <ticket>] [-screen inbox|decks|settings|search|deck|new|editor|cram|tag]` runs it in the
+  `apps/ios/scripts/simulate.sh [-pair <ticket>] [-screen inbox|decks|settings|sync|search|deck|new|editor|cram|tag]` runs it in the
   booted simulator, paired with a desktop (a ticket from `furiten host pair`; try a scratch `FURITEN_HOME`), on that
   screen (DEBUG launch arguments, for screenshots; `-reveal YES` shows every side under review, `-tag <tag>` is the
   tag `-screen tag` opens, `-tagging <text>` types into the editor's tag field).

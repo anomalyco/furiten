@@ -1,6 +1,6 @@
 // The HTTP API client (docs/contract.md, "HTTP API"). The app holds no domain logic: queues, schedules, sorting and
 // tag ordering all come from the server.
-import type { CardView, Deck, DeckSummary, NextReview, Settings, Sort, TagSummary } from "./types.ts";
+import type { CardHistory, CardView, Deck, DeckSummary, NextReview, Settings, Sort, TagSummary } from "./types.ts";
 
 export class ApiError extends Error {
   constructor(
@@ -62,6 +62,8 @@ export const api = (s: Session) => ({
       `/v1/cards${query({ ...q, desc: q.desc || undefined, limit: 500 })}`,
     ).then((r) => r.cards),
   card: (id: string) => call<CardView>(s, "GET", `/v1/cards/${id}`),
+  /** The card and its reviews, newest first. */
+  history: (id: string) => call<CardHistory>(s, "GET", `/v1/cards/${id}/reviews`),
   createCard: (card: { deck_id: string; content: string; tags: string[] }) =>
     call<CardView>(s, "POST", "/v1/cards", card),
   updateCard: (id: string, update: { content: string; tags: string[]; deck_id: string }) =>

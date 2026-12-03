@@ -151,6 +151,7 @@ table in step with it.
 | Anywhere | ⌘N | New card |
 | Anywhere | ⌘, | Settings and sync |
 | Anywhere | ⌘\\, ⇧⌘B | Show or hide the sidebar |
+| Anywhere | ⌘Y | The card's history |
 | Anywhere | ? | Keyboard shortcuts |
 | Anywhere | Esc | Close settings or this panel |
 | Review | Space | Show the next side; on the last, Remembered |

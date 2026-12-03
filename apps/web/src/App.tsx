@@ -2,6 +2,7 @@ import { createRouter, useLocation, useMatch, useNavigate, useSearchParams } fro
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack, useContext } from "solid-js";
 import type { Element } from "solid-js";
 import { sameOrigin } from "./api.ts";
+import { CardHistoryScreen } from "./CardHistory.tsx";
 import { DeckScreen } from "./DeckScreen.tsx";
 import { Drawer } from "./Drawer.tsx";
 import { Editor } from "./Editor.tsx";
@@ -21,6 +22,7 @@ const Router = createRouter({
     // One route for each page and what opens over it, so the page stays put under its review or cram.
     { path: ["/decks/:deck", "/decks/:deck/review", "/decks/:deck/cram"], component: DeckScreen },
     { path: ["/tags/:tag", "/tags/:tag/cram"], component: TagScreen },
+    { path: "/cards/:id/history", component: CardHistoryScreen },
     { path: "*", component: NotFound },
   ],
 });
@@ -154,7 +156,20 @@ function EditorRoute(props: { deck: string; edit: string }) {
   }
 
   return (
-    <Show when={edit === "new"} fallback={<Show when={card()} keyed>{(c) => <Editor editing={{ kind: "edit", card: c }} onClose={close} />}</Show>}>
+    <Show
+      when={edit === "new"}
+      fallback={
+        <Show when={card()} keyed>
+          {(c) => (
+            <Editor
+              editing={{ kind: "edit", card: c }}
+              onClose={close}
+              onHistory={() => overlay.open(paths.cardHistory(c.id))}
+            />
+          )}
+        </Show>
+      }
+    >
       <Editor editing={{ kind: "new", deck }} onClose={close} />
     </Show>
   );

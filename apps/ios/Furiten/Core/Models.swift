@@ -22,7 +22,18 @@ struct Deck: Codable, Identifiable, Hashable, Sendable {
 }
 
 struct Schedule: Codable, Hashable, Sendable {
-    enum State: String, Codable, Sendable { case new, learning, review, relearning }
+    enum State: String, Codable, Sendable {
+        case new, learning, review, relearning
+
+        var label: String {
+            switch self {
+            case .new: "New"
+            case .learning: "Learning"
+            case .review: "Review"
+            case .relearning: "Relearning"
+            }
+        }
+    }
 
     let state: State
     let due: Int64
@@ -41,6 +52,29 @@ struct CardView: Codable, Identifiable, Hashable, Sendable {
     let createdAt: Int64
     let updatedAt: Int64
     let sides: [String]
+    let schedule: Schedule
+}
+
+/// A card's page (docs/contract.md, "HTTP API": `CardHistory`): the card with its current schedule, and its reviews,
+/// newest first.
+struct CardHistory: Codable, Sendable {
+    let card: CardView
+    let reviews: [ReviewEntry]
+}
+
+/// One review as a card's history shows it (the contract's `ReviewView`; `ReviewView` here is the review screen):
+/// the review, the answer, and the schedule that review produced.
+struct ReviewEntry: Codable, Hashable, Sendable {
+    let id: String
+    let cardId: String
+    let rating: Int
+    let reviewedAt: Int64
+    let durationMs: Int64?
+    /// Whether you remembered it: every grade but forgotten counts as one.
+    let remembered: Bool
+    /// Whole days from the review to the `due` it scheduled; 0 when the card came back at once.
+    let intervalDays: Int
+    /// The card's schedule right after this review, so the newest review's is the card's own.
     let schedule: Schedule
 }
 

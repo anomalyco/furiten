@@ -436,6 +436,67 @@ fn remembered_and_forgot_schedule_as_good_and_again() {
 }
 
 #[test]
+fn history_is_a_cards_reviews_newest_first_with_what_each_scheduled() {
+    let mut s = store();
+    let a = deck(&mut s, "A", None);
+    let c = card(&mut s, &a.id, "q\n---\na");
+    let id = c.card.id.clone();
+    let empty = s.history(&id).unwrap();
+    assert_eq!(empty.card.schedule, c.schedule);
+    assert!(empty.reviews.is_empty());
+
+    let answers = [(T0, true), (T0 + 5 * DAY, false), (T0 + 5 * DAY + MIN, true)];
+    for (at, remembered) in answers {
+        s.now = Some(at);
+        answer(&mut s, &id, remembered);
+    }
+
+    let history = s.history(&id).unwrap();
+    assert_eq!(history.card.schedule, s.card(&id).unwrap().schedule);
+    let times: Vec<i64> = history.reviews.iter().map(|r| r.review.reviewed_at).collect();
+    assert_eq!(times, [T0 + 5 * DAY + MIN, T0 + 5 * DAY, T0], "newest first");
+    let newest = &history.reviews[0];
+    // The newest review's schedule is the card's own: folding the reviews is how the store derives it.
+    assert_eq!(newest.schedule, history.card.schedule);
+    assert_eq!(history.reviews.iter().map(|r| r.remembered).collect::<Vec<_>>(), [true, false, true]);
+    assert_eq!(history.reviews[1].interval_days, 0, "forgotten comes back at once");
+    assert!(newest.interval_days > 0);
+
+    // Each review carries the fold up to and including it.
+    let fsrs = furiten_srs::Scheduler::default();
+    use furiten_srs::Rating::*;
+    let ratings = [Good, Again, Good];
+    for (i, view) in history.reviews.iter().rev().enumerate() {
+        let fold = fsrs.fold(T0, answers[..=i].iter().zip(ratings).map(|((at, _), rating)| (*at, rating)));
+        assert_eq!(view.schedule, Schedule::from(fold));
+        assert_eq!(view.review.rating, ratings[i] as u8);
+        assert_eq!(view.review.card_id, id);
+        assert_eq!(view.review.duration_ms, Some(1000));
+        assert_eq!(view.interval_days, (view.schedule.due - view.review.reviewed_at) / DAY);
+    }
+
+    // Reviews that arrive out of order (from sync) fold the same way.
+    let mut s = store();
+    let deck_id = deck(&mut s, "B", None).id;
+    let id = card(&mut s, &deck_id, "late").card.id.clone();
+    let review = |n: i64, rating: u8| Review {
+        id: crate::model::ulid_from(T0 + n, n as u128),
+        card_id: id.clone(),
+        rating,
+        reviewed_at: T0 + n * DAY,
+        duration_ms: None,
+    };
+    s.apply(&[Change::Review(review(2, 3))]).unwrap();
+    s.apply(&[Change::Review(review(1, 3)), Change::Review(review(2, 3))]).unwrap();
+    let history = s.history(&id).unwrap();
+    assert_eq!(history.reviews.len(), 2);
+    assert_eq!(history.reviews[0].review.reviewed_at, T0 + 2 * DAY);
+    assert_eq!(history.reviews[0].schedule, s.card(&id).unwrap().schedule);
+
+    assert_eq!(s.history("nope").unwrap_err().code, "not_found");
+}
+
+#[test]
 fn stats_count_retention_only_for_cards_in_review() {
     let mut s = store();
     let a = deck(&mut s, "A", None);

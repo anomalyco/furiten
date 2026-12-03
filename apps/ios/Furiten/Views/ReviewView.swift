@@ -38,6 +38,9 @@ struct ReviewView: View {
     /// Counts the cards shown, to key each one.
     @State private var dealt = 0
     @State private var answered = 0
+    /// Cards remembered since the review started, and the ones forgotten and not yet remembered again.
+    @State private var rememberedCount = 0
+    @State private var forgottenIds: Set<String> = []
     @State private var drag: CGFloat = 0
     @State private var leaving: CGFloat = 0
     @State private var horizontal: Bool?
@@ -49,27 +52,31 @@ struct ReviewView: View {
     @State private var editing: Editing?
     @State private var deleting: CardView?
     @State private var confirmingDelete = false
+    /// The card whose history is open, as a sheet.
+    @State private var history: CardHistoryTarget?
 
     /// How far a card is dragged before letting go grades it.
     private let swipe: CGFloat = 96
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let next {
-                    if let card = next.card {
-                        session(card)
+            VStack(spacing: 0) {
+                progressBar
+                Group {
+                    if let next {
+                        if let card = next.card {
+                            session(card)
+                        } else {
+                            finished
+                        }
                     } else {
-                        finished
+                        ProgressView("Loading…").frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                } else {
-                    ProgressView("Loading…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(palette.page.ignoresSafeArea())
-            .navigationTitle(
-                cram?.title ?? deckId.flatMap { id in library.decks.first { $0.id == id }?.name } ?? "Review")
-            .navigationSubtitle(subtitle)
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
         }
@@ -79,6 +86,7 @@ struct ReviewView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: answered)
         .sensoryFeedback(.selection, trigger: abs(drag) >= swipe)
         .sheet(item: $editing, onDismiss: { Task { await reload() } }) { CardEditor(editing: $0) }
+        .cardHistorySheet($history)
         .sheet(isPresented: $adding, onDismiss: { Task { await load() } }) {
             if let deckId { CardEditor(editing: .new(deck: deckId)) }
         }
@@ -98,6 +106,17 @@ struct ReviewView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        // The title and counts are drawn here rather than as a navigation subtitle, which paints the whole line
+        // secondary and would wash the forgotten count out.
+        ToolbarItem(placement: .principal) {
+            VStack(spacing: 1) {
+                Text(title).font(.headline)
+                if !leftCount.isEmpty || !forgottenIds.isEmpty {
+                    subtitle.font(.footnote)
+                }
+            }
+            .lineLimit(1)
+        }
         if inbox, let showSidebar {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Decks", systemImage: "sidebar.leading", action: showSidebar)
@@ -111,6 +130,7 @@ struct ReviewView: View {
         if cram == nil, let card = next?.card {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button("History", systemImage: "clock.arrow.circlepath") { history = CardHistoryTarget(card: card) }
                     Button("Edit card", systemImage: "pencil") { editing = .edit(card) }
                     Button("Copy card as Markdown", systemImage: "doc.on.doc") { copy(card) }
                     Divider()
@@ -126,9 +146,52 @@ struct ReviewView: View {
         }
     }
 
-    private var subtitle: String {
+    private var title: String {
+        cram?.title ?? deckId.flatMap { id in library.decks.first { $0.id == id }?.name } ?? "Review"
+    }
+
+    /// How many cards are left, before the forgotten count, which goes to its right.
+    private var leftCount: String {
         if cram != nil { return queue.isEmpty ? "" : "\(queue.count) left" }
         return next.map { counts($0.remaining.due, $0.remaining.new) } ?? ""
+    }
+
+    private var subtitle: Text {
+        let left = Text(leftCount).foregroundColor(.secondary)
+        guard !forgottenIds.isEmpty else { return left }
+        let forgotten = Text("\(forgottenIds.count) forgotten").foregroundColor(palette.forgot.opacity(0.82))
+        return leftCount.isEmpty ? forgotten : Text("\(left) · \(forgotten)")
+    }
+
+    /// Cards still to get through: a cram's queue, or the core's due and new cards.
+    private var remaining: Int {
+        if cram != nil { return queue.count }
+        return next?.remaining.total ?? 0
+    }
+
+    /// The session's progress, under the navigation bar: remembered cards in grey from the leading edge, the cards
+    /// still to do in the track between them, and those forgotten so far in red from the trailing edge.
+    @ViewBuilder
+    private var progressBar: some View {
+        let total = rememberedCount + remaining
+        if total > 0 {
+            GeometryReader { geo in
+                let remembered = geo.size.width * CGFloat(rememberedCount) / CGFloat(total)
+                let forgotten = geo.size.width * CGFloat(min(forgottenIds.count, remaining)) / CGFloat(total)
+                ZStack {
+                    Rectangle().fill(palette.inset)
+                    HStack(spacing: 0) {
+                        Rectangle().fill(Color.secondary).frame(width: remembered)
+                        Spacer(minLength: 0)
+                        Rectangle().fill(palette.forgot.opacity(0.82)).frame(width: forgotten)
+                    }
+                }
+            }
+            .frame(height: 3)
+            .animation(ReviewCurve.progress, value: rememberedCount)
+            .animation(ReviewCurve.progress, value: forgottenIds.count)
+            .accessibilityHidden(true)
+        }
     }
 
     private func revealed(_ card: CardView) -> Bool { shown >= card.sides.count }
@@ -173,7 +236,7 @@ struct ReviewView: View {
                         .frame(maxWidth: maxWidth)
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 14)
                     }
                     // A forgotten card can come straight back, and comes in afresh too.
                     .id(dealt)
@@ -436,6 +499,12 @@ struct ReviewView: View {
             }
             _ = await gone
             answered += 1
+            if recalled == .remembered {
+                rememberedCount += 1
+                forgottenIds.remove(card.id)
+            } else {
+                forgottenIds.insert(card.id)
+            }
             await load()
             // Keep the sidebar's counts current.
             if inbox { await library.refreshDecks() }
@@ -587,4 +656,6 @@ private enum ReviewCurve {
     static let reveal = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.28)
     /// The answer buttons pressing and fading with a swipe: CSS's `ease` (`.answer`).
     static let button = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.12)
+    /// The progress bar's parts growing and shrinking (the web's 0.3 s `cubic-bezier(0.2, 0.8, 0.2, 1)`).
+    static let progress = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)
 }
