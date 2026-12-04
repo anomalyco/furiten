@@ -6,6 +6,8 @@
 
 <p align="center">
   <strong><a href="https://anoma.ly/release/furiten/desktop/stable/macos-arm64-dmg">Download for Mac</a></strong>
+  ·
+  <a href="https://anoma.ly/release/furiten/desktop/dev/macos-arm64-dmg">or the dev build</a>
 </p>
 
 Flashcards you write in Markdown and review with spaced repetition. Works offline, syncs across devices, and agents
