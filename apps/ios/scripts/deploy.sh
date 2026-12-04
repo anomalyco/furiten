@@ -6,7 +6,6 @@
 set -eu
 
 ios="$(cd "$(dirname "$0")/.." && pwd)"
-bundle=anomaly.furiten.mobile
 build="$ios/build/xcode"
 
 device="${1:-${FURITEN_DEVICE:-}}"
@@ -37,5 +36,7 @@ xcodebuild -project Furiten.xcodeproj -scheme Furiten -configuration Debug \
   -destination 'generic/platform=iOS' -derivedDataPath "$build" -allowProvisioningUpdates \
   -quiet build
 app="$build/Build/Products/Debug-iphoneos/Furiten.app"
+# Debug is Furiten Dev (project.yml), a bundle ID of its own, so it installs beside the TestFlight app.
+bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
 xcrun devicectl device install app --device "$device" "$app"
 xcrun devicectl device process launch --device "$device" --terminate-existing "$bundle"

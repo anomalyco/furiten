@@ -25,9 +25,11 @@ API.
   features and concepts one for one (`apps/web` is the reference; port changes there to here). It links the core
   (`crates/ffi`, built by `apps/ios/scripts/core.sh` before each build) and keeps a library of its own, offline, which
   syncs with the desktop it's paired with over Iroh (the desktop hosts: Settings → "Sync with your phone", or
-  `furiten host pair`), or with a `furiten-hub`. Builds from your machine (Debug, `deploy.sh` and `simulate.sh`) carry
-  the dev icon (`AppIconDev`), while TestFlight and App Store builds (Release) keep the real one (`AppIcon`);
-  `scripts/icons.sh` renders both. XcodeGen spec in `project.yml`.
+  `furiten host pair`), or with a `furiten-hub`. Builds from your machine (Debug, `deploy.sh` and `simulate.sh`) are
+  `Furiten Dev` (`anomaly.furiten.mobile.dev`), with the dev icon (`AppIconDev`): a separate app, so it installs beside
+  the TestFlight one and keeps a library and sync pairing of its own. TestFlight and App Store builds (Release) keep the
+  App Store record's ID (`anomaly.furiten.mobile`) and the real icon (`AppIcon`); `scripts/icons.sh` renders both.
+  XcodeGen spec in `project.yml`.
 - `apps/web`: the web app in SolidJS 2 (pinned release candidate), mobile-first, over the HTTP API.
 - `apps/site`: the landing page, a static SolidJS 2 site built from the web app's own components and stylesheet
   (imported from `apps/web/src`, so install both). Its benefits are review cards (`src/cards.ts`) that open in turn

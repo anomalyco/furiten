@@ -69,3 +69,7 @@ targets:
         # deploy.sh and simulate.sh build Debug, testflight.sh archives Release, which keeps AppIcon.
         Debug:
           ASSETCATALOG_COMPILER_APPICON_NAME: AppIconDev
+          # Furiten Dev is an app of its own, beside the TestFlight one: its own bundle ID, so both install, and its
+          # own library; the sync pairing is per app too. Release keeps the App Store record's ID.
+          PRODUCT_BUNDLE_IDENTIFIER: anomaly.furiten.mobile.dev
+          INFOPLIST_KEY_CFBundleDisplayName: Furiten Dev

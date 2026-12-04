@@ -5,7 +5,6 @@
 set -eu
 
 ios="$(cd "$(dirname "$0")/.." && pwd)"
-bundle=anomaly.furiten.mobile
 build="$ios/build/xcode-sim"
 
 cd "$ios"
@@ -13,5 +12,8 @@ xcodegen generate --quiet
 xcodebuild -project Furiten.xcodeproj -scheme Furiten -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath "$build" CODE_SIGNING_ALLOWED=NO \
   -quiet build
-xcrun simctl install booted "$build/Build/Products/Debug-iphonesimulator/Furiten.app"
+app="$build/Build/Products/Debug-iphonesimulator/Furiten.app"
+# Debug is Furiten Dev (project.yml), a bundle ID of its own: take whatever this build was made as.
+bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+xcrun simctl install booted "$app"
 xcrun simctl launch --terminate-running-process booted "$bundle" "$@"
