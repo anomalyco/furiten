@@ -9,9 +9,6 @@ struct DeckScreen: View {
     @Environment(\.showSidebar) private var showSidebar
     @State private var editing: Editing?
     @State private var draft = ""
-    /// The bottom bar's search draws the shared icon, so the bar asks for the field itself: `.toolbar(removing: .search)`
-    /// takes away the system's item, and this binding presents the field when ours is pressed.
-    @State private var searching = false
     @State private var cramming: Cram?
     /// The card whose history is open, as a sheet.
     @State private var history: CardHistoryTarget?
@@ -61,8 +58,8 @@ struct DeckScreen: View {
             .refreshable { await library.refresh() }
             .navigationTitle(deck.name)
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $draft, isPresented: $searching, prompt: "Search cards")
-            .toolbar(removing: .search)
+            .searchable(text: $draft, prompt: "Search cards")
+            .searchToolbarBehavior(.minimize)
             .safeAreaBar(edge: .top) {
                 ToolRow(page: deck.id, deck: deck.id)
                     .padding(.horizontal, 16)
@@ -76,10 +73,7 @@ struct DeckScreen: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) { DeckMenu(deck: deck) }
 
-                ToolbarItem(placement: .bottomBar) {
-                    Button { searching = true } label: { Image.icon("search", size: Image.barIconSize) }
-                        .accessibilityLabel("Search")
-                }
+                DefaultToolbarItem(kind: .search, placement: .bottomBar)
                 ToolbarSpacer(.flexible, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
                     let cards = library.cardsFor == deck.id ? library.cards : []

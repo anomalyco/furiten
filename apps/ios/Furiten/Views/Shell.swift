@@ -371,7 +371,7 @@ private struct DeckList: View {
             ToolbarItem(placement: .bottomBar) { settingsButton }
             ToolbarSpacer(.flexible, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
-                Button(action: search) { Image.icon("search", size: Image.barIconSize) }
+                Button(action: search) { Image(systemName: "magnifyingglass") }
                     .accessibilityLabel("Search")
             }
             ToolbarSpacer(.fixed, placement: .bottomBar)
