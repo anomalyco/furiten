@@ -140,6 +140,26 @@ fn not_an_export_says_so() {
 }
 
 #[test]
+fn edn_discard_enforces_depth_limit_and_decodes_surrogate_pairs() {
+    let deep_discards = format!("{}1", "#_".repeat(200));
+    assert_eq!(edn::parse(&deep_discards).unwrap_err().code, "invalid_params");
+
+    let flat_discards = format!(r#"{}"ok""#, "#_ 1 ".repeat(200));
+    assert_eq!(edn::parse(&flat_discards).unwrap().str(), Some("ok"));
+
+    let emoji = edn::parse(r#""\uD83D\uDE00""#).unwrap();
+    assert_eq!(emoji.str(), Some("😀"));
+
+    let lone = edn::parse(r#""\uD83D!""#).unwrap();
+    assert_eq!(lone.str(), Some("\u{fffd}!"));
+
+    let lone_then_pair = edn::parse(r#""\uD83D\uD83D\uDE00""#).unwrap();
+    assert_eq!(lone_then_pair.str(), Some("\u{fffd}😀"));
+
+    assert_eq!(edn::parse(r#""\u+041""#).unwrap_err().code, "invalid_params");
+}
+
+#[test]
 fn importing_adds_decks_with_their_history() {
     let mut store = Store::open_in_memory().unwrap();
     let before = store.decks().unwrap().len();
