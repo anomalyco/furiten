@@ -270,13 +270,6 @@ export function deckTree(decks: DeckSummary[]): { deck: DeckSummary; depth: numb
   return out;
 }
 
-/** Cards grouped by deck, in the sidebar's order, leaving out decks with none. */
-export function byDeck(decks: DeckSummary[], cards: readonly CardView[]): { deck: DeckSummary; cards: CardView[] }[] {
-  return deckTree(decks)
-    .map(({ deck }) => ({ deck, cards: cards.filter((c) => c.deck_id === deck.id) }))
-    .filter((g) => g.cards.length > 0);
-}
-
 /** Cards to review across every deck: the top-level decks' counts, which include their subdecks'. */
 export function inboxCount(decks: DeckSummary[]): number {
   const ids = new Set(decks.map((d) => d.id));

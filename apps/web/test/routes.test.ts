@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_SORT, deckCards, deckQuery, nextSort, parseSort, paths, queryString, readFind, readFindCram, readStep, readView, sortParam, tagCards, withFind } from "../src/routes.ts";
+import { DEFAULT_SORT, deckCards, deckQuery, nextSort, parseSort, paths, queryString, readStep, readView, sortParam, tagCards } from "../src/routes.ts";
 
 describe("routes", () => {
   test("paths encode deck ids", () => {
@@ -10,19 +10,6 @@ describe("routes", () => {
     expect(paths.tag("a/b", "?view=list")).toBe("/tags/a%2Fb?view=list");
     expect(paths.cardHistory("01HZY")).toBe("/cards/01HZY/history");
     expect(paths.cardHistory("a b")).toBe("/cards/a%20b/history");
-  });
-
-  test("search is a layer over any page", () => {
-    expect(readFind({})).toBeNull();
-    expect(readFind({ find: "" })).toBe("");
-    expect(withFind("/decks/x?view=list", "")).toBe("/decks/x?view=list&find=");
-    expect(withFind("/decks/x?view=list&find=", "a b")).toBe("/decks/x?view=list&find=a+b");
-    const cram = withFind("/?find=cat", "cat", true);
-    expect(cram).toBe("/?find=cat&cram=find");
-    expect(readFindCram({ find: "cat", cram: "find" })).toBe(true);
-    expect(readFindCram({ cram: "find" })).toBe(false);
-    expect(withFind(cram, "cat")).toBe("/?find=cat");
-    expect(withFind("/tags/t?find=cat&cram=find&edit=c1", null)).toBe("/tags/t");
   });
 
   test("a deck's cram lists what its page lists", () => {

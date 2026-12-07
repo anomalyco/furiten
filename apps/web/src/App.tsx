@@ -1,5 +1,5 @@
 import { createRouter, useLocation, useMatch, useNavigate, useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, onSettled, Show, untrack, useContext } from "solid-js";
+import { createMemo, createSignal, onSettled, Show, untrack, useContext } from "solid-js";
 import type { Element } from "solid-js";
 import { sameOrigin } from "./api.ts";
 import { CardHistoryScreen } from "./CardHistory.tsx";
@@ -7,11 +7,10 @@ import { DeckScreen } from "./DeckScreen.tsx";
 import { Drawer } from "./Drawer.tsx";
 import { Editor } from "./Editor.tsx";
 import { useOverlay } from "./nav.ts";
-import { DeckCram, Review, SearchCram, TagCram } from "./Review.tsx";
-import { paths, readFind, readFindCram, readText } from "./routes.ts";
+import { DeckCram, Review, TagCram } from "./Review.tsx";
+import { paths, readText } from "./routes.ts";
 import { Settings, SignIn } from "./Settings.tsx";
 import { AppContext, createApp } from "./state.ts";
-import { SearchLayer } from "./SearchLayer.tsx";
 import { TagScreen } from "./TagScreen.tsx";
 import type { CardView } from "./types.ts";
 
@@ -30,9 +29,6 @@ const Router = createRouter({
 export function App() {
   return <Router>{(props) => <Root>{props.children}</Root>}</Router>;
 }
-
-/** How long the search layer takes to fade out (`.search-layer.leaving` in styles.css). */
-const SEARCH_LEAVE = 180;
 
 function NotFound() {
   useNavigate()(paths.inbox(), { replace: true });
@@ -80,32 +76,17 @@ function Shell(props: { children?: Element }) {
   const deck = useMatch(() => "/decks/:deck/*rest");
   const tag = useMatch(() => "/tags/:tag");
   const [search] = useSearchParams();
-  const finding = () => readFind(search) !== null;
-  // The search layer stays a moment after its `find` goes (closed, or Back), to fade out over the page.
-  const [layer, setLayer] = createSignal<"open" | "leaving" | null>(untrack(finding) ? "open" : null);
-  let leave: ReturnType<typeof setTimeout> | undefined;
-  createEffect(finding, (open) => {
-    clearTimeout(leave);
-    if (open) setLayer("open");
-    else if (untrack(layer)) {
-      setLayer("leaving");
-      leave = setTimeout(() => setLayer(null), SEARCH_LEAVE);
-    }
-  });
-  // The editor, from `?edit=<card id>` or `?edit=new` on a deck's page (or `?edit=<card id>` on a tag's, or over the
-  // search), remade when that changes.
+  // The editor, from `?edit=<card id>` or `?edit=new` on a deck's page (or `?edit=<card id>` on a tag's), remade when
+  // that changes.
   const editing = createMemo(() => {
-    const d = deck()?.params.deck ?? (tag() || finding() ? "" : undefined);
+    const d = deck()?.params.deck ?? (tag() ? "" : undefined);
     const edit = readText(search, "edit");
     return d !== undefined && edit && (d || edit !== "new") ? JSON.stringify([d, edit]) : null;
   });
 
   return (
     <>
-      <Drawer>
-        {props.children}
-        <Show when={layer()}>{(state) => <SearchLayer leaving={state() === "leaving"} />}</Show>
-      </Drawer>
+      <Drawer>{props.children}</Drawer>
       <Show when={review()?.params.deck} keyed>
         {(d) => <Review deck={d} />}
       </Show>
@@ -114,9 +95,6 @@ function Shell(props: { children?: Element }) {
       </Show>
       <Show when={tagCram()?.params.tag} keyed>
         {(t) => <TagCram tag={t} />}
-      </Show>
-      <Show when={readFindCram(search)}>
-        <SearchCram />
       </Show>
       <Show when={editing()} keyed>
         {(key) => {

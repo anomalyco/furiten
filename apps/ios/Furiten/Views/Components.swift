@@ -168,7 +168,7 @@ struct PageButtons: View {
 }
 
 /// A page's search: a button on the left that opens into a field across the footer, wider than the buttons' row. It
-/// lives in the page's bottom bar, so the keyboard carries it up, pinned to it, while the buttons stay put.
+/// lives in the page's bottom bar, so its own keyboard carries it up, pinned to it, while the buttons stay put.
 struct PageSearchBar: View {
     @Binding var draft: String
     @Binding var searching: Bool
@@ -197,6 +197,9 @@ struct PageSearchBar: View {
             if !on && searching && draft.isEmpty { close() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            // Every keyboard in the window sends this, cards' editors included: the bar only rides its own, so a
+            // sheet's field leaves it where it is. A lift already under way still settles when search closes.
+            guard searching || keyboardLift > 0 else { return }
             let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
             let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
             guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })

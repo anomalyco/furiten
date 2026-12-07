@@ -68,8 +68,8 @@ once the rest of the session is done, and again until it's remembered.
 stays deterministic and time-zone-free; which day a timestamp falls on is decided where the queue is built — SQLite's
 `localtime` in a device's core, the caller's zone on a server (see HTTP API).
 
-**Cramming** reviews exactly the cards a list is showing (a deck's page with its search and tag filter, a tag's
-page with its search, or a search of every deck, its matches deck by deck as shown), in the list's order, due or not, as Mochi's cram does. It's practice: answers record no review and change no
+**Cramming** reviews exactly the cards a list is showing (a deck's page with its search and tag filter, or a tag's
+page with its search), in the list's order, due or not, as Mochi's cram does. It's practice: answers record no review and change no
 schedule, so a cram runs entirely in the client from the listed cards. Forgetting a card puts it back at the end of
 the cram, so it comes round again until it's remembered; the cram ends when every card has been remembered once.
 `furiten cram` crams the cards `furiten cards` would list with the same filters (`--deck`, `--q`, `--tag`, `--sort`,

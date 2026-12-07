@@ -14,8 +14,7 @@ extension EnvironmentValues {
 }
 
 /// The sidebar: Review at the top, then the decks. On iPhone a drawer that slides in from the leading edge over the
-/// inbox or a deck (the inbox to start with), as OpenCode's app does; on iPad a split view. Settings open as a sheet;
-/// search, through every deck's cards, as a layer over whatever's open, which closing it leaves as it was.
+/// inbox or a deck (the inbox to start with), as OpenCode's app does; on iPad a split view. Settings open as a sheet.
 struct Shell: View {
     @Environment(Library.self) private var library
     @Environment(\.horizontalSizeClass) private var size
@@ -26,7 +25,6 @@ struct Shell: View {
     @State private var drawer = false
     @State private var path = NavigationPath()
     @State private var settings = false
-    @State private var searching = false
 
     var body: some View {
         Group {
@@ -35,18 +33,18 @@ struct Shell: View {
                     NavigationStack {
                         DeckList(
                             selection: Binding(get: { selection }, set: { pick($0) }), settings: $settings,
-                            search: { search() }, drawer: true
+                            drawer: true
                         )
                         .listBackground(palette.sidebar)
                     }
                 } content: {
-                    detail.environment(\.showSidebar, { withAnimation(drawerSpring) { drawer = true } })
+                    page.environment(\.showSidebar, { withAnimation(drawerSpring) { drawer = true } })
                 }
             } else {
                 NavigationSplitView {
-                    DeckList(selection: $selection, settings: $settings, search: { search() })
+                    DeckList(selection: $selection, settings: $settings)
                 } detail: {
-                    detail
+                    page
                 }
             }
         }
@@ -57,7 +55,6 @@ struct Shell: View {
             case nil, "inbox": break
             case "decks": drawer = true
             case "settings", "appearance", "sync": settings = true
-            case "search": searching = true
             case "tag": selection = Scripted.tag.map(SidebarItem.tag)
             default: selection = library.deckId.map(SidebarItem.deck)
             }
@@ -65,7 +62,6 @@ struct Shell: View {
         #endif
         .onChange(of: selection) { _, item in
             path = NavigationPath()
-            if searching { withAnimation(searchAnimation) { searching = false } }
             if case .deck(let id) = item, id != library.deckId { library.selectDeck(id) }
         }
         // The library moved to another deck (one just made, or after the open one was deleted): follow it.
@@ -80,23 +76,6 @@ struct Shell: View {
             }
             #endif
             if case .deck = selection { selection = id.map(SidebarItem.deck) ?? .review }
-        }
-    }
-
-    /// What's open, with the search over it while it's open.
-    private var detail: some View {
-        ZStack {
-            page
-                .accessibilityHidden(searching)
-                // Under the search, the page's own drags (the review's card) don't hold the drawer back.
-                .transformPreference(DrawerExclusion.self) { if searching { $0 = [] } }
-            if searching {
-                NavigationStack {
-                    SearchScreen { withAnimation(searchAnimation) { searching = false } }
-                }
-                .transition(.opacity.combined(with: .offset(y: 12)))
-                .zIndex(1)
-            }
         }
     }
 
@@ -118,22 +97,14 @@ struct Shell: View {
         }
     }
 
-    /// Picking anything in the drawer, even what's already open, closes it, and the search.
+    /// Picking anything in the drawer, even what's already open, closes it.
     private func pick(_ item: SidebarItem?) {
         if let item { selection = item }
-        withAnimation(searchAnimation) { searching = false }
-        withAnimation(drawerSpring) { drawer = false }
-    }
-
-    /// Opens the search over what's open, closing the drawer.
-    private func search() {
-        withAnimation(searchAnimation) { searching = true }
         withAnimation(drawerSpring) { drawer = false }
     }
 }
 
 private let drawerSpring = Animation.spring(duration: 0.22, bounce: 0)
-private let searchAnimation = Animation.smooth(duration: 0.25)
 
 /// A sidebar under the page: the page slides aside, dimming, to show it, from the toolbar's button or a drag to the right
 /// anywhere on the page, and slides back with a tap on what's left of the page or a drag to the left anywhere. A drag
@@ -294,8 +265,6 @@ private struct DeckList: View {
     @Environment(\.defaultMinListRowHeight) private var systemRowHeight
     @Binding var selection: SidebarItem?
     @Binding var settings: Bool
-    /// Opens the search over what's open.
-    let search: () -> Void
     /// In iPhone's drawer, which has no navigation bar, so the list starts right under the status bar; iPad's split view
     /// keeps its bar for the sidebar toggle.
     var drawer = false
@@ -370,11 +339,6 @@ private struct DeckList: View {
             }
             ToolbarItem(placement: .bottomBar) { settingsButton }
             ToolbarSpacer(.flexible, placement: .bottomBar)
-            ToolbarItem(placement: .bottomBar) {
-                Button(action: search) { Image(systemName: "magnifyingglass") }
-                    .accessibilityLabel("Search")
-            }
-            ToolbarSpacer(.fixed, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
                 Button(action: newDeck) { Image.icon("plus", size: Image.barIconSize) }
                     .accessibilityLabel("New deck")
