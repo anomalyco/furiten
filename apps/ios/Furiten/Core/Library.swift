@@ -329,8 +329,6 @@ enum Scripted {
     static var screen: String? { UserDefaults.standard.string(forKey: "screen") }
     /// `-tag <tag>` is the tag `-screen tag` opens.
     static var tag: String? { UserDefaults.standard.string(forKey: "tag") }
-    /// `-query <text>` is what `-screen search` searches for.
-    static var query: String? { UserDefaults.standard.string(forKey: "query") }
     /// `-reveal YES` shows every side of each card under review, for screenshots of the answers.
     static var reveal: Bool { UserDefaults.standard.bool(forKey: "reveal") }
     /// `-unfocus 3` hides the editor's keyboard that many seconds after it opens, to record unfocusing.

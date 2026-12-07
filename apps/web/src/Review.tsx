@@ -1,12 +1,12 @@
-import { useLocation, useSearchParams } from "@solidjs/router";
+import { useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show, untrack, useContext } from "solid-js";
 import { CardSides } from "./Card.tsx";
 import { DRAWER_EDGE, wide } from "./Drawer.tsx";
 import { counts, plural, until } from "./format.ts";
 import { Icon } from "./Icon.tsx";
 import { useOverlay } from "./nav.ts";
-import { deckCards, deckQuery, paths, readFind, readText, searchCards, tagCards, withFind } from "./routes.ts";
-import { AppContext, byDeck, deckPath } from "./state.ts";
+import { deckCards, deckQuery, paths, readText, tagCards } from "./routes.ts";
+import { AppContext, deckPath } from "./state.ts";
 import type { CardView, NextReview } from "./types.ts";
 
 const label = (remembered: boolean) => (remembered ? "Remembered" : "Forgot");
@@ -87,25 +87,6 @@ export function TagCram(props: { tag: string }) {
     <Review
       deck={null}
       cram={{ title: `#${tag}`, cards: () => cramCards(paths.tagCram(tag, query), list), back: paths.tag(tag, query) }}
-    />
-  );
-}
-
-/** `?find=…&cram=find`: what the search layer found, deck by deck as it shows them, over it. */
-export function SearchCram() {
-  const app = useContext(AppContext);
-  const location = useLocation();
-  const [search] = useSearchParams();
-  const { url, find } = untrack(() => ({ url: location.pathname + location.search, find: readFind(search) ?? "" }));
-  const q = find.trim();
-  const list = async () => {
-    const cards = q ? ((await app.client()?.cards(searchCards(q))) ?? []) : [];
-    return byDeck(app.state.decks, cards).flatMap((g) => g.cards);
-  };
-  return (
-    <Review
-      deck={null}
-      cram={{ title: `“${q}”`, cards: () => cramCards(withFind(url, find, true), list), back: withFind(url, find) }}
     />
   );
 }

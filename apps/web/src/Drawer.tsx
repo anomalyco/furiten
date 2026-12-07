@@ -1,10 +1,9 @@
-import { useLocation, useMatch, useNavigate, useSearchParams } from "@solidjs/router";
+import { useLocation, useMatch, useNavigate } from "@solidjs/router";
 import { createMemo, createSignal, For, Show, useContext } from "solid-js";
 import type { Element } from "solid-js";
 import { ago } from "./format.ts";
 import { Icon } from "./Icon.tsx";
-import { useOverlay } from "./nav.ts";
-import { paths, queryString, readFind, sortParam, tagKey, viewParam, withFind } from "./routes.ts";
+import { paths, queryString, sortParam, tagKey, viewParam } from "./routes.ts";
 import { AppContext, deckTree, inboxCount } from "./state.ts";
 
 const EDGE_OPEN = 1 / 3;
@@ -120,9 +119,6 @@ function Sidebar() {
   const app = useContext(AppContext);
   const navigate = useNavigate();
   const location = useLocation();
-  const overlay = useOverlay();
-  const [search] = useSearchParams();
-  const finding = () => readFind(search);
   const open = useMatch(() => "/decks/:deck/*rest");
   const tagOpen = useMatch(() => "/tags/:tag");
   const tree = createMemo(() => deckTree(app.state.decks));
@@ -158,19 +154,6 @@ function Sidebar() {
         <span class="deck-counts">
           <Show when={inboxCount(app.state.decks)}>{(n) => <span class="due">{n()}</span>}</Show>
         </span>
-      </a>
-      <a
-        href={withFind(location.pathname + location.search, finding() ?? "")}
-        class={["deck-row", "search-row", { selected: finding() !== null }]}
-        onClick={(e) => {
-          e.preventDefault();
-          close();
-          // Over whatever's open, so closing it comes back here.
-          if (finding() === null) overlay.open(withFind(location.pathname + location.search, ""));
-        }}
-      >
-        <Icon name="search" />
-        <span class="deck-name">Search</span>
       </a>
       <header class="sidebar-head">
         <span class="section-title">Decks</span>
