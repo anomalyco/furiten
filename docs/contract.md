@@ -243,8 +243,9 @@ app's own window are its clients. One core runs per home (`core.lock`).
   that app has no Dock icon until its window opens. With no app installed, the CLI hosts the core itself for the
   length of the command.
 - **One app.** An app launched while a core is running sends it `app.open` and exits, so the running app shows its
-  window; a background launch exits either way. A window opened on a background app closes back to no window, and
-  the core keeps serving. A window opened by launching the app normally quits the app, and its core, when it closes.
+  window; a background launch exits either way. Closing the window (not quitting) hides the app: no Dock icon, no
+  menu bar, and the core keeps serving. `app.open` or `furiten open` shows the window again with them; ⌘Q or App ›
+  Quit then quits it, and `furiten shutdown` quits the core and the app even while hidden.
 
 Each message is one line of JSON. Requests are `{ id, method, params }`; replies are `{ id, result }` or
 `{ id, error: { code, message } }`. The core also pushes `{ event: "changed" }` to every open connection after any

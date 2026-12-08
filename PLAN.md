@@ -30,8 +30,8 @@ drive it through a CLI, an HTTP API and an MCP server.
 - **One core.** `crates/core` owns the domain: the store, the review queue, sync. On desktop the Rune app hosts it
   and serves one socket; the app's window and the CLI are thin clients of it, so the CLI can do everything the app
   does. There's no separate daemon: when the CLI or an agent needs the core and nothing is running, the app starts
-  without a window (`--background`), and opening it later shows that same app's window. iOS and Android link the
-  same crate.
+  without a window (`--background`), and opening it later shows that same app's window; closing a window leaves the
+  app hosting with no Dock icon until it's quit. iOS and Android link the same crate.
 - **One scheduler.** `crates/srs` is FSRS-6 with no dependencies. Schedules are derived by folding reviews, which
   makes offline reviews on two devices merge without conflicts.
 - **One backend, one protocol.** A library syncs with exactly one hub: `furiten-hub`, a Rust binary networked with
