@@ -1,7 +1,8 @@
 //! Furiten's desktop app, which also hosts the core the CLI talks to.
 //!
-//! `cargo run` opens the window. `cargo run -- --background` hosts the core without one (the CLI starts the app this
-//! way when nothing is running). `cargo run -- --fixtures [first-run|lived-in|caught-up]` runs on sample data.
+//! `cargo run` opens the window; closing it keeps the app hosting with no Dock icon, and opening it again shows the
+//! window. `cargo run -- --background` hosts the core without ever opening one (the CLI starts the app this way when
+//! nothing is running). `cargo run -- --fixtures [first-run|lived-in|caught-up]` runs on sample data.
 //! Screenshots: `./snap.sh`, or `cargo run -- --fixtures --snap out.png --scene review-front --size 1040x680`.
 
 mod app;
@@ -25,8 +26,9 @@ use crate::keys::{Action, pressed};
 
 /// The core this app hosts, stopped (pushing what's left) once the app quits.
 static HOSTED: Mutex<Option<Hosted>> = Mutex::new(None);
-/// Set for `--background` runs, whose window comes and goes.
-static BACKGROUND: OnceLock<AppHandle<App>> = OnceLock::new();
+/// The running app, whose window comes and goes: closing it hides the Dock icon and menu bar, and opening it again
+/// brings them back. Set for every run, `--background` included.
+static HANDLE: OnceLock<AppHandle<App>> = OnceLock::new();
 /// The updater, started once the first frame is up; a staged update installs at quit, for the next launch.
 static UPDATER: OnceLock<updater::Updater> = OnceLock::new();
 /// The windowed app's quit, for Restart to Update; set once the window is up.
@@ -294,22 +296,22 @@ fn select(s: &mut App, name: &str) {
     s.select_deck(id);
 }
 
-/// Shows the window (`app.open` from a client, or the Dock), with the Dock icon a background run hides.
+/// Shows the window (`app.open` from a client, a relaunch, or the Dock), with the Dock icon a hidden app puts away.
 fn show(handle: &AppHandle<App>) {
     handle.set_dock_icon(true);
     handle.open();
 }
 
-/// A background run's window closes back to no window, and no Dock icon; the core keeps serving.
+/// Closing the window (not quitting) hides the app: no Dock icon, no menu bar, and the core keeps serving.
 fn hide_dock(_: &mut App, _: &mut Tx) {
-    if let Some(handle) = BACKGROUND.get() {
+    if let Some(handle) = HANDLE.get() {
         handle.set_dock_icon(false);
     }
 }
 
-/// An accessory app gets no default reopen, so a background run brings its window back itself.
+/// An app with no Dock icon gets no default reopen, so it brings its window back itself.
 fn reopen(_: &mut App, has_visible_windows: bool, _: &mut Tx) -> bool {
-    match BACKGROUND.get() {
+    match HANDLE.get() {
         Some(handle) if !has_visible_windows => {
             show(handle);
             true
@@ -399,10 +401,13 @@ fn main() {
         .id("furiten.check-for-updates")
         .enabled(updater::bundled());
     app = app.menu_item(updates);
+    // Closing the window hides it rather than quitting: the app keeps hosting the core, with no Dock icon or menu
+    // bar, and `show` brings it back. Quitting (⌘Q, App › Quit, `furiten shutdown`) stops it.
+    app = app.keep_running().on_close(hide_dock).on_reopen(reopen);
     if background {
-        app = app.windowless().accessory().standard_menus().on_close(hide_dock).on_reopen(reopen);
-        let _ = BACKGROUND.set(app.handle());
+        app = app.windowless().accessory().standard_menus();
     }
+    let _ = HANDLE.set(app.handle());
     host_core(app, background).run();
     // A staged update installs at quit, for the next launch (Restart to Update has already swapped and scheduled
     // its relaunch). The worker stops first, so a check in flight doesn't hold the process.

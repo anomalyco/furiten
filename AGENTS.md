@@ -13,7 +13,8 @@ API.
   another process (no daemon).
 - `crates/cli`: the `furiten` binary, a client of the core. It starts the desktop app windowless when no core runs,
   and hosts the core itself for one command when there's no app.
-- `apps/desktop`: the Rune desktop app. It hosts the core (`--background` for no window); its UI is a thin client.
+- `apps/desktop`: the Rune desktop app. It hosts the core (`--background` for no window; closing the window leaves
+  it hosting with no Dock icon); its UI is a thin client.
   `FURITEN_CHANNEL=dev` at build time makes it Furiten Dev, beside Furiten (own bundle ID, library and prefs).
 - `crates/ffi`: the core behind a C ABI (`include/furiten.h`), linked into the mobile apps.
 - `apps/ios`: the SwiftUI app (iOS 26), native rather than themed: a sidebar with Review (every due card from
