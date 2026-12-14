@@ -44,6 +44,14 @@ it installs and runs beside Furiten. `--dmg` also makes `target/release/bundle/d
 notarizes and staples the app, then the DMG made from it (`APPLE_NOTARY_PROFILE`, or `APPLE_NOTARY_KEY_PATH` and
 `APPLE_NOTARY_KEY_ID`); `--zip` (and `--notarize`) also makes the updater zip, with the app at its root.
 
+`scripts/bundle-windows.ps1` builds `target/release/bundle/windows/Furiten-<version>-windows-x64/` and a zip of it:
+`furiten-desktop.exe` (icon, version and manifest embedded by `build.rs`, static CRT), `furiten.exe` beside it and
+the web app in `web`. The library lives in `%LOCALAPPDATA%\Furiten`, and the core's socket is AF_UNIX, which Windows 10
+1803 and later have. `scripts/bundle-linux.sh` builds `target/release/bundle/linux/Furiten-<version>-linux-x64.tar.gz`,
+laid out to extract over a prefix such as `~/.local` (`--strip-components=1`): both binaries in `bin`, the web app in
+`share/furiten/web`, a desktop entry and the icons. Both take `FURITEN_CHANNEL=dev` as bundle.sh does. The Release
+workflow signs the Windows exes with Authenticode; neither platform updates itself yet (`src/updater/none.rs`).
+
 ## Updates
 
 Builds from the Release workflow update themselves from Anomaly's release service (`src/updater/`, the same update

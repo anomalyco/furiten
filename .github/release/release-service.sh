@@ -7,11 +7,13 @@
 # workflow's publish jobs, which have `id-token: write` and the release
 # environment that anomalyco/release registry/furiten.json requires.
 #
-#   release-service.sh publish <dir> <notes-url>     # upload the zip and DMG, then publish the release
+#   release-service.sh publish <dir> <notes-url>     # upload every platform's files, then publish the release
 #   release-service.sh distribution <kind> <version> # a package manager now serves <version>
 #
 # <dir> holds Furiten-$FURITEN_VERSION-macos-arm64.zip (target macos-arm64,
-# the updater's) and .dmg (target macos-arm64-dmg, what people download).
+# the updater's) and .dmg (target macos-arm64-dmg, what people download), the
+# Linux tarball -linux-x64.tar.gz (target linux-x64) and, when sign-windows
+# signed it, the Windows zip -windows-x64.zip (target windows-x64).
 # RELEASE is https://anoma.ly/release, FURITEN_RELEASE_CHANNEL the channel.
 # `publish` writes <dir>/manifest.json. A rerun of the channel's current
 # version succeeds when it is exactly these files.
@@ -40,11 +42,25 @@ case "$FURITEN_RELEASE_CHANNEL" in
 esac
 
 publish() {
-  local dir=$1 notes_url=$2 zip dmg
+  local dir=$1 notes_url=$2 zip dmg linux windows
   zip="$dir/Furiten-$FURITEN_VERSION-macos-arm64.zip"
   dmg="$dir/Furiten-$FURITEN_VERSION-macos-arm64.dmg"
+  linux="$dir/Furiten-$FURITEN_VERSION-linux-x64.tar.gz"
+  windows="$dir/Furiten-$FURITEN_VERSION-windows-x64.zip"
   [ -f "$zip" ] || die "Missing $zip."
   [ -f "$dmg" ] || die "Missing $dmg."
+  [ -f "$linux" ] || die "Missing $linux."
+  local targets=(
+    --target "macos-arm64=$zip=$published.zip"
+    --target "macos-arm64-dmg=$dmg=$published.dmg"
+    --target "linux-x64=$linux=$published-linux-x64.tar.gz"
+  )
+  # Windows ships only signed: sign-windows leaves no zip without the Azure values.
+  if [ -f "$windows" ]; then
+    targets+=(--target "windows-x64=$windows=$published-windows-x64.zip")
+  else
+    echo "::warning::No signed Windows build; this release has no windows-x64 target."
+  fi
 
   jq -n --arg channel "$FURITEN_RELEASE_CHANNEL" --arg version "$FURITEN_VERSION" --arg notes_url "$notes_url" \
     --argjson distributions "$distributions" \
@@ -52,8 +68,7 @@ publish() {
       + (if $notes_url == "" then {} else {notes_url: $notes_url} end)' > "$temporary/release.json"
   client publish --app furiten --artifact desktop \
     --release "$temporary/release.json" --out "$dir/manifest.json" --verify-downloads \
-    --target "macos-arm64=$zip=$published.zip" \
-    --target "macos-arm64-dmg=$dmg=$published.dmg"
+    "${targets[@]}"
 }
 
 distribution() {

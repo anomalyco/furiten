@@ -55,14 +55,25 @@ pub fn running() -> Running {
     }
 }
 
-/// The built web app this app serves with web access: `$FURITEN_WEB_DIR`, else `web` in the app bundle's resources,
+/// The built web app this app serves with web access: `$FURITEN_WEB_DIR`, else the one the package ships (the app
+/// bundle's `Resources/web` on macOS, `web` beside the exe on Windows, `share/furiten/web` in the Linux prefix),
 /// else (in a checkout) `apps/web/dist`. Without one, web access serves just the API.
 fn web_dir() -> Option<std::path::PathBuf> {
     let has_app = |d: &std::path::Path| d.join("index.html").is_file();
     if let Some(dir) = std::env::var_os("FURITEN_WEB_DIR").map(std::path::PathBuf::from) {
         return Some(dir).filter(|d| has_app(d));
     }
-    let bundled = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.parent()?.join("Resources/web")));
+    let packaged = |exe: std::path::PathBuf| {
+        let dir = exe.parent()?;
+        Some(if cfg!(target_os = "macos") {
+            dir.parent()?.join("Resources/web")
+        } else if cfg!(windows) {
+            dir.join("web")
+        } else {
+            dir.parent()?.join("share/furiten/web")
+        })
+    };
+    let bundled = std::env::current_exe().ok().and_then(packaged);
     let checkout = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/dist");
     bundled.into_iter().chain([checkout]).find(|d| has_app(d))
 }

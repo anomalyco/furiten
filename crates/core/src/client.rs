@@ -24,8 +24,12 @@
 //! ```
 
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -33,6 +37,8 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+#[cfg(windows)]
+use uds_windows::UnixStream;
 
 use crate::model::{CardHistory, CardView, Deck, DeckSummary};
 use crate::protocol::*;
@@ -342,16 +348,15 @@ fn spawn_app(home: &Path) -> Result<Child> {
     let bin = find_app()?;
     std::fs::create_dir_all(home)?;
     let log = std::fs::OpenOptions::new().create(true).append(true).open(log_path(home))?;
-    Command::new(&bin)
-        .arg("--background")
-        .env("FURITEN_HOME", home)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(log)
-        // Its own process group, so Ctrl-C in the terminal that started it doesn't stop it.
-        .process_group(0)
-        .spawn()
-        .map_err(|e| Error::new("core_unavailable", format!("couldn't start {}: {e}", bin.display())))
+    let mut command = Command::new(&bin);
+    command.arg("--background").env("FURITEN_HOME", home).stdin(Stdio::null()).stdout(Stdio::null()).stderr(log);
+    // Its own process group, so Ctrl-C in the terminal that started it doesn't stop it.
+    #[cfg(unix)]
+    command.process_group(0);
+    // The same on Windows (CREATE_NEW_PROCESS_GROUP), and no console of its own (DETACHED_PROCESS).
+    #[cfg(windows)]
+    command.creation_flags(0x0000_0200 | 0x0000_0008);
+    command.spawn().map_err(|e| Error::new("core_unavailable", format!("couldn't start {}: {e}", bin.display())))
 }
 
 fn find_app() -> Result<PathBuf> {
@@ -361,11 +366,12 @@ fn find_app() -> Result<PathBuf> {
             false => Err(Error::new("no_app", format!("FURITEN_APP is {}, which isn't a file", bin.display()))),
         };
     }
+    let exe = format!("{APP}{}", std::env::consts::EXE_SUFFIX);
     // Symlinks resolved, so a `furiten` linked onto PATH from Furiten.app finds the app beside it.
     let sibling =
-        std::env::current_exe().and_then(|exe| exe.canonicalize()).ok().and_then(|exe| Some(exe.parent()?.join(APP)));
+        std::env::current_exe().and_then(|exe| exe.canonicalize()).ok().and_then(|bin| Some(bin.parent()?.join(&exe)));
     let on_path = std::env::var_os("PATH")
-        .and_then(|path| std::env::split_paths(&path).map(|dir| dir.join(APP)).find(|p| p.is_file()));
+        .and_then(|path| std::env::split_paths(&path).map(|dir| dir.join(&exe)).find(|p| p.is_file()));
     [sibling, on_path].into_iter().flatten().find(|p| p.is_file()).ok_or_else(|| {
         Error::new("no_app", format!("can't find the Furiten app; put {APP} on PATH or set FURITEN_APP"))
     })

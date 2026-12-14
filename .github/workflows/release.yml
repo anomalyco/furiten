@@ -1,14 +1,17 @@
 name: Release
 
-# Builds, signs, notarizes and publishes Furiten for Apple silicon from one exact commit of dev to Anomaly's release
-# service (https://anoma.ly/release/furiten), split the way Hex's and Spaceman's releases are:
+# Builds, signs and publishes Furiten for Apple silicon, Windows x64 and Linux x64 from one exact commit of dev to
+# Anomaly's release service (https://anoma.ly/release/furiten), split the way Hex's and Spaceman's releases are:
 #
-# - build-macos, verify-macos and homebrew-stage run repository code (cargo, bun, the app's CLI, brew). They have no
-#   environment, no secrets and no id-token.
-# - sign-macos, publish, homebrew and record-brew run in the release environment. They check out only
+# - build-macos, build-windows, build-linux, verify-macos and homebrew-stage run repository code (cargo, bun, the
+#   app's CLI, brew). They have no environment, no secrets, no id-token and no caches.
+# - sign-macos, sign-windows, publish, homebrew and record-brew run in the release environment. They check out only
 #   .github/release/ and run only those scripts and SHA-pinned actions, on artifacts they treat as data. Apple
 #   credentials and the Homebrew tap deploy key come from AWS Secrets Manager (role/github/furiten-release) through
-#   GitHub OIDC and live only in the one step that reads them (.github/release/with-secrets.sh).
+#   GitHub OIDC and live only in the one step that reads them (.github/release/with-secrets.sh). Windows is
+#   Authenticode-signed through Azure Artifact Signing, signed in with GitHub OIDC (the AZURE_* variables of the
+#   release environment); without them a run publishes no Windows target, and says so in its summary.
+# - Linux ships the build's tarball as is, with its .sha256; the release service records its SHA-256 too.
 # - every artifact carries a SHA256SUMS whose digest the job that made it reports; every job that downloads it checks
 #   that digest.
 #
@@ -27,6 +30,9 @@ name: Release
 # environment release (anomalyco/release registry/furiten.json). Its latest links never change:
 #   https://anoma.ly/release/furiten/desktop/stable/macos-arm64-dmg    the DMG
 #   https://anoma.ly/release/furiten/desktop/stable/macos-arm64        the updater zip
+#   https://anoma.ly/release/furiten/desktop/stable/windows-x64        the Windows zip
+#   https://anoma.ly/release/furiten/desktop/stable/linux-x64          the Linux tarball
+#   (and the same under dev/ for Furiten Dev)
 on:
   workflow_dispatch:
     inputs:
@@ -142,6 +148,112 @@ jobs:
           name: build-macos-arm64
           path: ${{ runner.temp }}/macos
 
+  # Windows x64: the app, the CLI and the web app as bundle-windows.ps1 lays them out, unsigned and unzipped;
+  # sign-windows signs the exes and zips the folder.
+  build-windows:
+    needs: plan
+    runs-on: windows-latest
+    timeout-minutes: 90
+    outputs:
+      digest: ${{ steps.upload.outputs.digest }}
+    steps:
+      # set-version.sh edits Cargo.toml with LF line endings in mind.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: rustup toolchain install --profile minimal
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+        working-directory: apps/web
+      - name: Build the app
+        env:
+          FURITEN_VERSION: ${{ needs.plan.outputs.version }}
+          FURITEN_CHANNEL: ${{ needs.plan.outputs.build-channel }}
+          FURITEN_RELEASE_CHANNEL: ${{ needs.plan.outputs.release-channel }}
+        run: |
+          scripts/set-version.sh "$FURITEN_VERSION"
+          stage=$(pwsh -NoProfile -File apps/desktop/scripts/bundle-windows.ps1 | tail -n 1 | tr -d '\r')
+          stage=$(cygpath -u "$stage")
+          [ "$(cd "$stage" && LC_ALL=C ls)" = "$(printf 'furiten-desktop.exe\nfuriten.exe\nweb')" ] ||
+            { echo "::error::bundle-windows.ps1 made an unexpected $stage:"; ls -la "$stage"; exit 1; }
+          [ -f "$stage/web/index.html" ] || { echo "::error::The bundle has no web app."; exit 1; }
+          out="$(cygpath -u "$RUNNER_TEMP")/windows"
+          mkdir -p "$out"
+          cp -R "$stage/." "$out/"
+      - name: Check the version metadata and the CLI
+        shell: pwsh
+        env:
+          FURITEN_VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'windows'
+          $info = (Get-Item -LiteralPath (Join-Path $dir 'furiten-desktop.exe')).VersionInfo
+          if ($info.ProductVersion -ne $env:FURITEN_VERSION) { throw "The app is version $($info.ProductVersion), not $env:FURITEN_VERSION." }
+          $env:FURITEN_HOME = Join-Path $env:RUNNER_TEMP 'home'
+          & (Join-Path $dir 'furiten.exe') --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "furiten.exe --help failed." }
+      - id: upload
+        uses: ./.github/release/upload
+        with:
+          name: build-windows-x64
+          path: ${{ runner.temp }}/windows
+
+  # Linux x64: the prefix tarball bundle-linux.sh makes, renamed for the release, with its .sha256.
+  build-linux:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      digest: ${{ steps.upload.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: rustup toolchain install --profile minimal
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+        working-directory: apps/web
+      - name: Build the tarball
+        env:
+          FURITEN_VERSION: ${{ needs.plan.outputs.version }}
+          FURITEN_CHANNEL: ${{ needs.plan.outputs.build-channel }}
+          FURITEN_RELEASE_CHANNEL: ${{ needs.plan.outputs.release-channel }}
+        run: |
+          scripts/set-version.sh "$FURITEN_VERSION"
+          built=$(apps/desktop/scripts/bundle-linux.sh | tail -n 1)
+          [ -f "$built" ] || { echo "::error::bundle-linux.sh made no $built."; exit 1; }
+          stage=$(basename "$built" .tar.gz)
+          if [ "$FURITEN_CHANNEL" = dev ]; then app_id=co.anomaly.furiten.dev; else app_id=co.anomaly.furiten; fi
+          # Exactly the prefix layout the README tells people to extract over ~/.local, plus the web app.
+          expected=$(printf '%s\n' bin/furiten bin/furiten-desktop "share/applications/$app_id.desktop" \
+            "share/icons/hicolor/256x256/apps/$app_id.png" "share/icons/hicolor/512x512/apps/$app_id.png" | LC_ALL=C sort)
+          found=$(tar -tzf "$built" | grep -v '/$' | sed "s|^$stage/||" | grep -v '^share/furiten/web/' | LC_ALL=C sort)
+          [ "$found" = "$expected" ] || { echo "::error::Unexpected tarball contents:"; echo "$found"; exit 1; }
+          tar -tzf "$built" | grep -qx "$stage/share/furiten/web/index.html" || { echo "::error::The tarball has no web app."; exit 1; }
+          check=$(mktemp -d)
+          tar -xzf "$built" -C "$check"
+          for binary in furiten furiten-desktop; do
+            file -b "$check/$stage/bin/$binary" | grep -q '^ELF 64-bit LSB .*x86-64' || { echo "::error::$binary is not an x86-64 ELF."; exit 1; }
+          done
+          FURITEN_HOME="$check/home" "$check/$stage/bin/furiten" --help > /dev/null
+          glibc=$(objdump -T "$check/$stage/bin/furiten-desktop" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -n 1)
+          echo "The Linux x64 build needs $glibc or newer." >> "$GITHUB_STEP_SUMMARY"
+          tarball="Furiten-$FURITEN_VERSION-linux-x64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/linux"
+          cp "$built" "$RUNNER_TEMP/linux/$tarball"
+          (cd "$RUNNER_TEMP/linux" && sha256sum "$tarball" > "$tarball.sha256")
+      - id: upload
+        uses: ./.github/release/upload
+        with:
+          name: build-linux-x64
+          path: ${{ runner.temp }}/linux
+
   # ---- Sign: release environment; only .github/release/ is checked out -------
 
   sign-macos:
@@ -218,6 +330,120 @@ jobs:
           name: sign-macos
           path: ${{ runner.temp }}/out
 
+  # Authenticode-signs both exes through Azure Artifact Signing, then zips the folder as the windows-x64 target. Without
+  # the Azure values in the release environment it signs and uploads nothing, and the release has no Windows target.
+  sign-windows:
+    needs: [plan, build-windows]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      FURITEN_VERSION: ${{ needs.plan.outputs.version }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ vars.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+      AZURE_TRUSTED_SIGNING_ACCOUNT_NAME: ${{ vars.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME }}
+      AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE: ${{ vars.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE }}
+    outputs:
+      signed: ${{ steps.credentials.outputs.available }}
+      digest: ${{ steps.upload.outputs.digest }}
+    steps:
+      - *checkout-release
+      - id: credentials
+        name: Require the Azure values
+        run: |
+          missing=
+          for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_TRUSTED_SIGNING_ENDPOINT \
+            AZURE_TRUSTED_SIGNING_ACCOUNT_NAME AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE; do
+            [ -n "$(printenv "$name")" ] || missing="$missing $name"
+          done
+          if [ -z "$missing" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No Windows target: the release environment lacks$missing."
+            echo "No Windows target: the release environment lacks$missing." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Download
+        if: steps.credentials.outputs.available == 'true'
+        uses: ./.github/release/download
+        with:
+          pattern: build-windows-x64
+          digests: build-windows-x64=${{ needs.build-windows.outputs.digest }}
+      - name: Gather the folder
+        if: steps.credentials.outputs.available == 'true'
+        run: |
+          temp=$(cygpath -u "$RUNNER_TEMP")
+          in="$temp/in/build-windows-x64"
+          [ "$(cd "$in" && LC_ALL=C ls)" = "$(printf 'SHA256SUMS\nfuriten-desktop.exe\nfuriten.exe\nweb')" ] ||
+            { echo "::error::build-windows-x64 must hold exactly furiten-desktop.exe, furiten.exe and web."; exit 1; }
+          # The web app is data the browser loads; nothing in it may run on Windows.
+          [ -z "$(find "$in/web" -type f \( -iname '*.exe' -o -iname '*.dll' -o -iname '*.ps1' -o -iname '*.bat' -o -iname '*.cmd' \))" ] ||
+            { echo "::error::build-windows-x64/web holds executables."; exit 1; }
+          mkdir -p "$temp/work"
+          cp -R "$in/furiten-desktop.exe" "$in/furiten.exe" "$in/web" "$temp/work/"
+      - name: Sign in to Azure
+        if: steps.credentials.outputs.available == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign
+        if: steps.credentials.outputs.available == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
+        with:
+          endpoint: ${{ env.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ env.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ env.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE }}
+          files-folder: ${{ runner.temp }}\work
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Furiten
+          description-url: https://github.com/anomalyco/furiten
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: false
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+          # Fetch the signing tools fresh: the Actions cache is shared with jobs that run repository code, so a restored
+          # entry could be a poisoned module run here, in the release environment.
+          cache-dependencies: false
+      - name: Check the signatures
+        if: steps.credentials.outputs.available == 'true'
+        shell: pwsh
+        run: .github/release/verify-authenticode.ps1 -Folders "$env:RUNNER_TEMP/work"
+      - name: Zip
+        if: steps.credentials.outputs.available == 'true'
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'out'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Compress-Archive -Path (Join-Path $env:RUNNER_TEMP 'work/*') `
+            -DestinationPath (Join-Path $out "Furiten-$env:FURITEN_VERSION-windows-x64.zip")
+      - name: Checksum
+        if: steps.credentials.outputs.available == 'true'
+        run: |
+          zip="Furiten-$FURITEN_VERSION-windows-x64.zip"
+          cd "$(cygpath -u "$RUNNER_TEMP")/out" && sha256sum "$zip" > "$zip.sha256"
+      - id: upload
+        if: steps.credentials.outputs.available == 'true'
+        uses: ./.github/release/upload
+        with:
+          name: sign-windows
+          path: ${{ runner.temp }}/out
+
   # ---- Verify: repository code on the signed files; no secrets ----------------
 
   # What Gatekeeper and the updater check, then a launch of the signed CLI.
@@ -266,9 +492,10 @@ jobs:
 
   # ---- Publish: release environment; only .github/release/ is checked out ----
 
-  # The only job that publishes to the release service; its OIDC token is the credential.
+  # The only job that publishes to the release service; its OIDC token is the credential. Every platform has to have
+  # built; Windows is in the release only when sign-windows signed it.
   publish:
-    needs: [plan, sign-macos, verify-macos]
+    needs: [plan, sign-macos, verify-macos, build-linux, sign-windows]
     if: needs.plan.outputs.channel != 'check'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -284,13 +511,18 @@ jobs:
       - *checkout-release
       - uses: ./.github/release/download
         with:
-          pattern: sign-macos
-          digests: sign-macos=${{ needs.sign-macos.outputs.digest }}
+          pattern: ${{ needs.sign-windows.outputs.signed == 'true' && '{sign-macos,build-linux-x64,sign-windows}' || '{sign-macos,build-linux-x64}' }}
+          digests: >-
+            sign-macos=${{ needs.sign-macos.outputs.digest }}
+            build-linux-x64=${{ needs.build-linux.outputs.digest }}
+            sign-windows=${{ needs.sign-windows.outputs.digest }}
       - name: Publish
         env:
           NOTES_URL: ${{ needs.plan.outputs.notes-url }}
         run: |
-          dir="$RUNNER_TEMP/in/sign-macos"
+          dir="$RUNNER_TEMP/dist"
+          mkdir -p "$dir"
+          cp "$RUNNER_TEMP"/in/*/Furiten-* "$dir/"
           bash .github/release/release-service.sh publish "$dir" "$NOTES_URL"
           { echo '### Manifest'; echo '```json'; cat "$dir/manifest.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
@@ -298,7 +530,7 @@ jobs:
   # failed run leaves no tag, then mirrors a stable release to GitHub. A check run pushes and deletes a throwaway tag.
   tag:
     name: Tag
-    needs: [plan, sign-macos, verify-macos, publish]
+    needs: [plan, sign-macos, verify-macos, build-linux, sign-windows, publish]
     if: >-
       ${{ !cancelled() && (
         (needs.plan.outputs.channel == 'stable' && needs.publish.result == 'success')
@@ -326,15 +558,22 @@ jobs:
       - if: needs.plan.outputs.channel == 'stable'
         uses: ./.github/release/download
         with:
-          pattern: sign-macos
-          digests: sign-macos=${{ needs.sign-macos.outputs.digest }}
+          pattern: ${{ needs.sign-windows.outputs.signed == 'true' && '{sign-macos,build-linux-x64,sign-windows}' || '{sign-macos,build-linux-x64}' }}
+          digests: >-
+            sign-macos=${{ needs.sign-macos.outputs.digest }}
+            build-linux-x64=${{ needs.build-linux.outputs.digest }}
+            sign-windows=${{ needs.sign-windows.outputs.digest }}
       - name: GitHub release
         if: needs.plan.outputs.channel == 'stable'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          bash .github/release/github-release.sh \
-            "$RUNNER_TEMP/in/sign-macos/Furiten-$FURITEN_VERSION-macos-arm64.dmg" "changelog/$FURITEN_VERSION.md"
+          in="$RUNNER_TEMP/in"
+          files=("$in/sign-macos/Furiten-$FURITEN_VERSION-macos-arm64.dmg"
+            "$in/build-linux-x64/Furiten-$FURITEN_VERSION-linux-x64.tar.gz")
+          zip="$in/sign-windows/Furiten-$FURITEN_VERSION-windows-x64.zip"
+          if [ -f "$zip" ]; then files+=("$zip"); fi
+          bash .github/release/github-release.sh "changelog/$FURITEN_VERSION.md" "${files[@]}"
 
   # Renders the cask from the published zip and checks it with brew, without secrets.
   homebrew-stage:

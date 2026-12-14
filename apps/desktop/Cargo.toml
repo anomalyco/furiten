@@ -10,6 +10,11 @@ publish = false
 [workspace]
 exclude = ["vendor"]
 
+[target.'cfg(windows)'.build-dependencies]
+# Embeds the exe's icon, version metadata and the DPI/long-path manifest (windows/app.manifest) on Windows; the other
+# platforms carry their icon in the bundle or the desktop entry.
+winresource = "=0.1.34"
+
 [dependencies]
 # The app hosts the core, so it needs all of it: hub sync and import.
 furiten-core = { path = "../../crates/core" }

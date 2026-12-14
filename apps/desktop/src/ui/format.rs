@@ -143,12 +143,16 @@ pub fn date_time(at: i64) -> String {
 /// The machine's local calendar for `at`: year, month (0-11), day, hour, minute. The app's "today" is the local
 /// calendar's, as the core's review day is.
 fn parts(at: i64) -> (i64, usize, i64, i64, i64) {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     {
         let secs = at.div_euclid(1000) as libc::time_t;
-        // SAFETY: `localtime_r` writes only through the pointer, into a `tm` that outlives the call.
         let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-        if !unsafe { libc::localtime_r(&secs, &mut tm) }.is_null() {
+        // SAFETY: `localtime_r` and `localtime_s` write only through the pointer, into a `tm` that outlives the call.
+        #[cfg(unix)]
+        let ok = !unsafe { libc::localtime_r(&secs, &mut tm) }.is_null();
+        #[cfg(windows)]
+        let ok = unsafe { libc::localtime_s(&mut tm, &secs) } == 0;
+        if ok {
             return (
                 i64::from(tm.tm_year) + 1900,
                 tm.tm_mon as usize,
