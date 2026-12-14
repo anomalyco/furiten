@@ -235,9 +235,11 @@ jobs:
           # Exactly the prefix layout the README tells people to extract over ~/.local, plus the web app.
           expected=$(printf '%s\n' bin/furiten bin/furiten-desktop "share/applications/$app_id.desktop" \
             "share/icons/hicolor/256x256/apps/$app_id.png" "share/icons/hicolor/512x512/apps/$app_id.png" | LC_ALL=C sort)
-          found=$(tar -tzf "$built" | grep -v '/$' | sed "s|^$stage/||" | grep -v '^share/furiten/web/' | LC_ALL=C sort)
+          # Listed once into a variable: `tar | grep -q` fails under pipefail when grep stops reading early.
+          listing=$(tar -tzf "$built")
+          found=$(grep -v '/$' <<< "$listing" | sed "s|^$stage/||" | grep -v '^share/furiten/web/' | LC_ALL=C sort)
           [ "$found" = "$expected" ] || { echo "::error::Unexpected tarball contents:"; echo "$found"; exit 1; }
-          tar -tzf "$built" | grep -qx "$stage/share/furiten/web/index.html" || { echo "::error::The tarball has no web app."; exit 1; }
+          grep -qx "$stage/share/furiten/web/index.html" <<< "$listing" || { echo "::error::The tarball has no web app."; exit 1; }
           check=$(mktemp -d)
           tar -xzf "$built" -C "$check"
           for binary in furiten furiten-desktop; do
