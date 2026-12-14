@@ -5,7 +5,9 @@
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Weak;
@@ -15,6 +17,8 @@ use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+#[cfg(windows)]
+use uds_windows::{UnixListener, UnixStream};
 
 use crate::protocol::*;
 use crate::store::SyncConfig;
@@ -45,8 +49,8 @@ pub struct Server {
 }
 
 impl Server {
-    /// Takes the home's lock (refusing if another core holds it), removes a stale socket, binds a new one with mode
-    /// 0600 and opens the store.
+    /// Takes the home's lock (refusing if another core holds it), removes a stale socket, binds a new one (mode 0600
+    /// on Unix; on Windows the library folder's ACL keeps it the user's) and opens the store.
     pub fn bind(home: &Path) -> Result<Server> {
         Server::bind_inner(
             home,
@@ -64,11 +68,14 @@ impl Server {
     fn bind_inner(home: &Path, #[cfg(feature = "hub")] net: Net) -> Result<Server> {
         let lock = lock_home(home)?;
         let socket = socket_path(home);
-        if socket.exists() {
-            std::fs::remove_file(&socket)?;
+        // Not `exists()` first: Windows can't stat a socket's reparse point, so it would always say no.
+        match std::fs::remove_file(&socket) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
         }
         let store = Store::open(&home.join("furiten.db"))?;
         let listener = UnixListener::bind(&socket)?;
+        #[cfg(unix)]
         std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
         let core = Core::new(
             home,

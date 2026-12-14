@@ -66,9 +66,11 @@ pub(super) fn load(home: &Path) -> Option<Config> {
 }
 
 pub(super) fn save(home: &Path, config: &Config) -> Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut file =
-        std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(home.join("web.json"))?;
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).write(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(home.join("web.json"))?;
     file.write_all(serde_json::to_string_pretty(config)?.as_bytes())?;
     Ok(())
 }

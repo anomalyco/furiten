@@ -1,0 +1,7 @@
+# Windows: link the static CRT so the packaged exes run without the Visual C++ redistributable. macOS and Linux keep
+# the system toolchain's defaults.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -105,7 +105,6 @@ review. No sign-up, no choices. Sync, import and settings come after the first r
 
 ## Open
 
-- Windows has no Unix socket path in std; the desktop core needs a named pipe there.
 - Iroh on iOS needs libc pinned to 0.2.189 (`crates/ffi`): 0.2.190 made `in6_ifreq` and the routing socket
   constants macOS-only, and Iroh's `netdev` and `netwatch` use them. Unpin once libc puts them back on iOS.
 - A desktop that hosts and a phone can't also use a `furiten-hub`: one hub per library. Should hosting hand

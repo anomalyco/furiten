@@ -13,9 +13,7 @@ pub mod sort;
 pub mod store;
 pub mod sync;
 
-#[cfg(unix)]
 pub mod client;
-#[cfg(unix)]
 pub mod server;
 
 use std::fmt;
@@ -86,8 +84,8 @@ pub fn is_dev_build() -> bool {
 }
 
 /// `$FURITEN_HOME`, else `$FURITEN_TEMP_DB`'s throwaway library, else `~/Library/Application Support/Furiten` on
-/// macOS and `$XDG_DATA_HOME/furiten` (default `~/.local/share/furiten`) elsewhere; a dev build uses `Furiten Dev`
-/// and `furiten-dev`.
+/// macOS, `%LOCALAPPDATA%\Furiten` on Windows and `$XDG_DATA_HOME/furiten` (default `~/.local/share/furiten`)
+/// elsewhere; a dev build uses `Furiten Dev` and `furiten-dev`.
 pub fn default_home() -> PathBuf {
     if let Some(home) = std::env::var_os("FURITEN_HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(home);
@@ -96,6 +94,12 @@ pub fn default_home() -> PathBuf {
         return home;
     }
     let dev = is_dev_build();
+    if cfg!(windows) {
+        let folder = if dev { "Furiten Dev" } else { "Furiten" };
+        let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from);
+        let profile = || std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("AppData/Local"));
+        return local.or_else(profile).unwrap_or_else(|| PathBuf::from(".")).join(folder);
+    }
     let user_home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     if cfg!(target_os = "macos") {
         let folder = if dev { "Furiten Dev" } else { "Furiten" };
@@ -127,7 +131,6 @@ fn temp_home() -> Option<PathBuf> {
 
 /// Makes `home` the seeded throwaway library `$FURITEN_TEMP_DB` promises, unless a core is already serving it.
 fn prepare_temp_home(home: &std::path::Path) {
-    #[cfg(unix)]
     if client::Client::connect(home).is_ok() {
         return;
     }
