@@ -9,7 +9,7 @@ const MAX_DEPTH: usize = 128;
 pub fn parse(text: &str) -> Result<Value> {
     let mut p = Parser { s: text, i: 0 };
     let value = p.value(0)?;
-    p.skip()?;
+    p.skip(0)?;
     if p.i < p.s.len() {
         return Err(p.error("more after the end of the data"));
     }
@@ -37,7 +37,7 @@ impl Parser<'_> {
     }
 
     /// Whitespace, commas, `;` comments and `#_` discarded forms.
-    fn skip(&mut self) -> Result<()> {
+    fn skip(&mut self, depth: usize) -> Result<()> {
         loop {
             match self.peek() {
                 Some(c) if c.is_whitespace() || c == ',' => {
@@ -46,7 +46,7 @@ impl Parser<'_> {
                 Some(';') => while self.bump().is_some_and(|c| c != '\n') {},
                 Some('#') if self.s[self.i..].starts_with("#_") => {
                     self.i += 2;
-                    self.value(0)?;
+                    self.value(depth + 1)?;
                 }
                 _ => return Ok(()),
             }
@@ -57,7 +57,7 @@ impl Parser<'_> {
         if depth > MAX_DEPTH {
             return Err(self.error("nested too deeply"));
         }
-        self.skip()?;
+        self.skip(depth)?;
         match self.peek().ok_or_else(|| self.error("unexpected end"))? {
             '{' => {
                 self.bump();
@@ -118,7 +118,7 @@ impl Parser<'_> {
     fn items(&mut self, close: char, depth: usize) -> Result<Vec<Value>> {
         let mut items = Vec::new();
         loop {
-            self.skip()?;
+            self.skip(depth)?;
             match self.peek() {
                 Some(c) if c == close => {
                     self.bump();
@@ -128,6 +128,16 @@ impl Parser<'_> {
                 None => return Err(self.error(&format!("missing {close}"))),
             }
         }
+    }
+
+    fn read_u16_escape(&mut self) -> Result<u16> {
+        let hex = self.s.get(self.i..self.i + 4).ok_or_else(|| self.error("a short \\u escape"))?;
+        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(self.error("a bad \\u escape"));
+        }
+        let code = u16::from_str_radix(hex, 16).map_err(|_| self.error("a bad \\u escape"))?;
+        self.i += 4;
+        Ok(code)
     }
 
     fn string(&mut self) -> Result<Value> {
@@ -141,10 +151,20 @@ impl Parser<'_> {
                     't' => out.push('\t'),
                     'r' => out.push('\r'),
                     'u' => {
-                        let hex = self.s.get(self.i..self.i + 4).ok_or_else(|| self.error("a short \\u escape"))?;
-                        let code = u32::from_str_radix(hex, 16).map_err(|_| self.error("a bad \\u escape"))?;
-                        self.i += 4;
-                        out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+                        let code = self.read_u16_escape()?;
+                        if (0xD800..=0xDBFF).contains(&code)
+                            && self.s[self.i..].starts_with("\\u")
+                            && let Some(low_hex) = self.s.get(self.i + 2..self.i + 6)
+                            && low_hex.bytes().all(|b| b.is_ascii_hexdigit())
+                            && let Ok(low) = u16::from_str_radix(low_hex, 16)
+                            && (0xDC00..=0xDFFF).contains(&low)
+                        {
+                            self.i += 6;
+                            let combined = 0x10000 + ((u32::from(code) - 0xD800) << 10) + (u32::from(low) - 0xDC00);
+                            out.push(char::from_u32(combined).unwrap_or('\u{fffd}'));
+                        } else {
+                            out.push(char::from_u32(u32::from(code)).unwrap_or('\u{fffd}'));
+                        }
                     }
                     c => out.push(c),
                 },
